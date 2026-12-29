@@ -318,3 +318,13 @@ test("a partial or unreadable measured size cannot disappear behind a weight", (
   );
   assert.equal(t.rows[0]?.line, 4);
 });
+
+test("a currency column or header cannot turn a foreign charge into dollars", () => {
+  const table = readTable(`${header},Amount,Currency\n9,8x6x2,30,4.50,EUR\n9,8x6x2,30,4.50,USD`, context);
+  assert.deepEqual(
+    table.rows.map((r) => r.line),
+    [3],
+  );
+  assert.equal(table.refused[0]?.line, 2);
+  assert.equal(readTable(`${header},Amount (CHF)\n9,8x6x2,30,4.50`, context).refused.length, 1);
+});

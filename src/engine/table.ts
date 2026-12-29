@@ -1,5 +1,5 @@
 import type { Carrier, Charge, LabelSource, Service, Sides } from "./types.ts";
-import { toInches, toOunces } from "./units.ts";
+import { ouncesPerPound, toInches, toOunces } from "./units.ts";
 
 export interface TableContext {
   readonly carrier: Carrier;
@@ -76,6 +76,7 @@ type Field =
   | "service"
   | "shipped"
   | "noticed"
+  | "currency"
   | "cents"
   | "type";
 
@@ -87,20 +88,25 @@ const measures = [
   ["height", /\bheight\b/],
 ] as const;
 
+const sellerWords = /\b(entered|old|original|declared|my|shipped)\b/;
+const carrierWords = /\b(actual|new|measured|billed|corrected|adjusted|carrier)\b/;
+
 function meaning(words: string): Field | undefined {
   if (/\btracking\b/.test(words)) return "tracking";
   if (/\bdate\b/.test(words)) return /\b(ship|shipped|shipping|shipment)\b/.test(words) ? "shipped" : "noticed";
   if (/\bservice\b/.test(words)) return "service";
   if (/^(?:(?:transaction|adjustment) )?type$/.test(words)) return "type";
-  const owner = /\b(entered|old|original|declared|my|shipped)\b/.test(words)
-    ? "yours"
-    : /\b(actual|new|measured|billed|corrected|carrier)\b/.test(words)
-      ? "theirs"
-      : null;
+  if (/\b(adjustment|adj|charge)\b/.test(words) && /\b(id|number|code|reason|status)\b/.test(words)) return;
+  if (/\bcurrency\b/.test(words)) return "currency";
+  const owner = sellerWords.test(words) ? "yours" : carrierWords.test(words) ? "theirs" : null;
   // A plain "Weight" next to a "Billed weight" is the seller's own.
   const measure = measures.find(([, pattern]) => pattern.test(words))?.[0];
+  if (measure === "weight" && owner !== "theirs" && /\b(dim|dimensional|billable)\b/.test(words)) return;
   if (measure) return `${owner ?? "yours"}.${measure}`;
-  if (/\b(amount|adjustment|adj|charge)\b/.test(words)) return "cents";
+  if (/\b(amount|adjustment|adj|charge)\b/.test(words)) {
+    if (/\b(original|old|label)\b/.test(words)) return;
+    return "cents";
+  }
   if (/\bcarrier\b/.test(words)) return "carrier";
 }
 
@@ -120,11 +126,37 @@ const weightUnits = new Map<string, Parameters<typeof toOunces>[1]>([
   ["kilograms", "kg"],
 ]);
 
+type LengthUnit = "in" | "cm" | "mm" | "m" | "ft";
+
+function lengthUnit(word: string): LengthUnit | null {
+  if (/^(in|inch|inches|")$/.test(word)) return "in";
+  if (/^(ft|foot|feet|')$/.test(word)) return "ft";
+  if (/^(mm|millimet(?:er|re)s?)$/.test(word)) return "mm";
+  if (/^(cm|centimet(?:er|re)s?)$/.test(word)) return "cm";
+  if (/^(m|met(?:er|re)s?)$/.test(word)) return "m";
+  return null;
+}
+
+function headerLengthUnit(words: string) {
+  const units = words
+    .split(" ")
+    .filter(
+      (word) =>
+        !sellerWords.test(word) &&
+        !carrierWords.test(word) &&
+        !measures.some(([, pattern]) => pattern.test(word)) &&
+        !/^(package|parcel|box|label|l|w|h|x|lxwxh)$/.test(word),
+    );
+  if (!units.length) return "in";
+  if (units.length === 2 && units[0] === "in") return lengthUnit(units[1]!);
+  return units.length === 1 ? lengthUnit(units[0]!) : null;
+}
+
 interface Column {
   index: number;
   header: string;
   weightUnit: Parameters<typeof toOunces>[1] | undefined;
-  lengthUnit: "in" | "cm";
+  lengthUnit: LengthUnit | null;
 }
 type Layout = Partial<Record<Field, Column>>;
 
@@ -133,7 +165,12 @@ function freeField(field: Field | undefined, unit: Column["weightUnit"], layout:
   if (!field || !layout[field]) return field;
   if (field !== "yours.weight" && field !== "theirs.weight") return;
   const ounces: Field = field === "yours.weight" ? "yours.ounces" : "theirs.ounces";
-  return layout[field].weightUnit === "lb" && unit === "oz" && !layout[ounces] ? ounces : undefined;
+  if (layout[ounces]) return;
+  if (layout[field].weightUnit === "oz" && unit === "lb") {
+    layout[ounces] = layout[field];
+    return field;
+  }
+  if (layout[field].weightUnit === "lb" && unit === "oz") return ounces;
 }
 
 function layoutFor(headers: string[]) {
@@ -160,7 +197,7 @@ function layoutFor(headers: string[]) {
       index,
       header,
       weightUnit,
-      lengthUnit: /\b(cm|centimet(?:er|re)s?)\b/.test(words) ? "cm" : "in",
+      lengthUnit: headerLengthUnit(words),
     };
   });
   return { layout, ignored };
@@ -207,17 +244,24 @@ function readWeight(cells: string[], layout: Layout, owner: Owner) {
   const value = (column && cells[column.index]) ?? "";
   if (!extra) return { given: value !== "", oz: weight(value, column) };
   const ounces = cells[extra.index] ?? "";
-  const parts = [weight(value || "0 lb", column), weight(ounces || "0 oz", extra)];
-  const readable = [value, ounces].every((cell, i) => Number(cell) === 0 || parts[i] !== null);
-  const total = (parts[0] ?? 0) + (parts[1] ?? 0);
-  return { given: value !== "" || ounces !== "", oz: readable ? positive(total) : null };
+  const given = value !== "" || ounces !== "";
+  const poundsOz = !value || /^0+(?:\.0+)?\s*(?:lbs?|pounds?)?$/i.test(value) ? 0 : weight(value, column);
+  const extraOz = !ounces || /^0+(?:\.0+)?\s*(?:oz|ounces?)?$/i.test(ounces) ? 0 : weight(ounces, extra);
+  if (poundsOz === null || extraOz === null) return { given, oz: null };
+  if (extraOz >= ouncesPerPound && extraOz !== poundsOz) return { given, oz: null, conflict: true };
+  if (extraOz >= ouncesPerPound) return { given, oz: extraOz };
+  return { given, oz: positive(poundsOz + extraOz) };
 }
 
-function length(value: string, unit: "in" | "cm") {
-  const match = /^(\d+(?:\.\d+)?|\.\d+)\s*(in|inches|inch|"|cm)?$/i.exec(value);
-  if (!match) return null;
-  const inches = toInches(Number(match[1]), match[2] ? (match[2].toLowerCase() === "cm" ? "cm" : "in") : unit);
-  return positive(inches);
+function length(value: string, unit: LengthUnit | null) {
+  const match = /^(\d+(?:\.\d+)?|\.\d+)\s*([a-z]+|"|')?$/i.exec(value);
+  if (!match || !unit) return null;
+  const from = match[2] ? lengthUnit(match[2].toLowerCase()) : unit;
+  if (!from) return null;
+  const n = Number(match[1]);
+  if (from === "in") return positive(n);
+  const inches = from === "ft" ? n * 12 : toInches(from === "mm" ? n / 10 : from === "m" ? n * 100 : n, "cm");
+  return positive(Number(inches.toFixed(3)));
 }
 
 function dimensions(cells: string[], layout: Layout, owner: Owner): Sides | null {
@@ -226,8 +270,11 @@ function dimensions(cells: string[], layout: Layout, owner: Owner): Sides | null
   let sides: (number | null | undefined)[];
   if (combined && value) {
     const parts = value.split(/[x×]/i, 4);
-    if (parts.length !== 3) return null;
-    const unit = /cm$/i.test(value) ? "cm" : /(?:in|inches|inch|")$/i.test(value) ? "in" : combined.lengthUnit;
+    if (parts.length !== 3 || !combined.lengthUnit) return null;
+    const suffixes = parts.map((part) => /([a-z]+|"|')$/i.exec(part.trim())?.[1]?.toLowerCase());
+    const explicit = new Set(suffixes.filter((u) => u !== undefined).map(lengthUnit));
+    if (explicit.size > 1 && suffixes.includes(undefined)) return null;
+    const unit = explicit.size === 1 ? [...explicit][0]! : combined.lengthUnit;
     sides = parts.map((part) => length(part.trim(), unit));
   } else {
     sides = (["length", "width", "height"] as const).map((axis) => {
@@ -240,24 +287,62 @@ function dimensions(cells: string[], layout: Layout, owner: Owner): Sides | null
 }
 
 function money(value: string) {
-  const amount = value.replaceAll(/[$\s]/g, "");
-  const parentheses = amount.startsWith("(") && amount.endsWith(")");
-  const number = parentheses ? amount.slice(1, -1) : amount;
+  const parentheses = value.startsWith("(") && value.endsWith(")");
+  const amount = parentheses ? value.slice(1, -1).trim() : value;
+  const number = amount.replace(/^([+-]?)(?:USD|\$)\s*|\s*USD$/i, "$1");
   if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(number)) return null;
   const cents = Math.round(Number(number.replaceAll(",", "")) * 100);
   if (!Number.isSafeInteger(cents)) return null;
   return parentheses ? -Math.abs(cents) : cents;
 }
 
+const months = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
 function date(value: string) {
-  const us = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/.exec(value);
-  let stamp = value;
-  if (us) {
-    const year = us[3]!.length === 2 ? `20${us[3]}` : us[3];
-    stamp = `${year}-${us[1]!.padStart(2, "0")}-${us[2]!.padStart(2, "0")}`;
-  } else if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const iso =
+    /^(\d{4}-\d{2}-\d{2})(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(value);
+  let stamp = iso?.[1];
+  if (!stamp) {
+    const numeric = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/.exec(value);
+    const named = /^(?:([a-z]+) (\d{1,2})|(\d{1,2}) ([a-z]+)),? (\d{4})$/i.exec(value);
+    let month: number;
+    let day: number;
+    let year: string;
+    if (numeric) {
+      const first = Number(numeric[1]);
+      const second = Number(numeric[2]);
+      [month, day] = first > 12 ? [second, first] : [first, second];
+      year = numeric[3]!.length === 2 ? `20${numeric[3]}` : numeric[3]!;
+    } else if (named) {
+      const name = (named[1] ?? named[4])!.toLowerCase();
+      month = months.findIndex((m) => m === name || m.slice(0, 3) === name) + 1;
+      day = Number(named[2] ?? named[3]);
+      year = named[5]!;
+    } else return null;
+    stamp = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
   const parsed = new Date(stamp);
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().startsWith(stamp) ? stamp : null;
+}
+
+function carrierName(value: string): Carrier | null {
+  if (/\b(usps|united states postal service|us postal service)\b/i.test(value)) return "usps";
+  if (/\b(ups|united parcel service)\b/i.test(value)) return "ups";
+  if (/\b(fed ?ex|federal express)\b/i.test(value)) return "fedex";
+  return null;
 }
 
 function service(value: string): Service | null {
@@ -284,38 +369,47 @@ function readRow({ cells, line }: RecordLine, layout: Layout, sign: number, cont
   if ((cents !== null && cents < 0) || /\b(refund|credit)\b/i.test(`${get("type")} ${amount}`)) {
     return "This one is a refund.";
   }
-  const { oz } = readWeight(cells, layout, "yours");
+  if (amount && paid === null) return "Enter the adjustment amount in US dollars.";
+  const currency = get("currency");
+  const amountHeader = layout.cents?.header.replace(/\b(usd|adj|fee|net|tax|ups|new)\b|\$/gi, "") ?? "";
+  if (amount && ((currency && !/^(usd|\$)$/i.test(currency)) || /\p{Sc}|\b[a-z]{3}\b/iu.test(amountHeader)))
+    return "Only US dollar amounts are supported.";
+  const { oz, conflict } = readWeight(cells, layout, "yours");
+  if (conflict) return "Your pound and ounce totals disagree.";
   if (oz === null) return "Enter your weight with a unit such as oz or lb.";
   const sides = dimensions(cells, layout, "yours");
   if (!sides) return "Enter your box dimensions as length, width and height.";
-  const { given, oz: measured } = readWeight(cells, layout, "theirs");
+  const { given, oz: measured, conflict: measuredConflict } = readWeight(cells, layout, "theirs");
+  if (measuredConflict) return "The carrier's pound and ounce totals disagree.";
   if (given && measured === null) {
     return "Enter the carrier's weight with a unit such as oz or lb.";
   }
   const measuredSides = dimensions(cells, layout, "theirs");
-  if (get("theirs.dimensions") && !measuredSides) return "Enter the carrier's dimensions as length, width and height.";
+  const hasSize = get("theirs.dimensions") || get("theirs.length") || get("theirs.width") || get("theirs.height");
+  if (hasSize && !measuredSides) return "Enter the carrier's dimensions as length, width and height.";
   if (measured === null && !measuredSides) return "Enter the carrier's weight or all three dimensions.";
 
   const tracking = get("tracking") || null;
-  const stated = /\b(usps|ups|fedex)\b/i.exec(get("carrier"))?.[1]?.toLowerCase();
+  const stated = carrierName(get("carrier"));
+  const serviceName = get("service");
+  if ((get("carrier") && !stated) || /\b(dhl|ontrac|lasership|canada post)\b/i.test(serviceName))
+    return "Only USPS, UPS and FedEx are supported.";
   const carrier =
-    stated === "usps" || stated === "ups" || stated === "fedex"
-      ? stated
-      : tracking?.toUpperCase().startsWith("1Z")
-        ? "ups"
-        : context.carrier;
+    stated ?? carrierName(serviceName) ?? (tracking?.toUpperCase().startsWith("1Z") ? "ups" : context.carrier);
+  if (carrier === "usps" && /\bpriority mail express\b/i.test(serviceName))
+    return "Priority Mail Express is outside the USPS services covered here.";
   return {
     line,
     tracking,
     charge: {
       ...context,
       carrier,
-      service: carrier === "usps" ? service(get("service")) : null,
+      service: carrier === "usps" ? service(serviceName) : null,
       yours: { oz, sides, shape: "box" },
       theirs: { oz: measured, sides: measuredSides },
       cents,
       shipped: date(get("shipped")),
-      noticed: date(get("noticed")) ?? context.today,
+      noticed: date(get("noticed")),
       evidence: [],
     },
   };
@@ -328,6 +422,9 @@ export function readTable(text: string, context: TableContext): Table {
   const match = findHeader(input);
   if (!match) return { rows, refused, columns: {}, ignored: [] };
   const { separator, header, layout, ignored } = match;
+  const badUnit = Object.entries(layout).find(
+    ([field, column]) => /\.(dimensions|length|width|height)$/.test(field) && column.lengthUnit === null,
+  )?.[1];
   const columns = Object.fromEntries(Object.entries(layout).map(([field, column]) => [field, column.header]));
   const body = [...records(input, separator)].filter((record) => record.line > header.line);
   const amounts = layout.cents;
@@ -337,7 +434,9 @@ export function readTable(text: string, context: TableContext): Table {
       ? "A quoted field has no closing quote."
       : record.cells.length > header.cells.length
         ? "There are more fields than column names."
-        : readRow(record, layout, sign, context);
+        : badUnit
+          ? `Unknown unit in "${badUnit.header}". Use in, cm, mm, ft or m.`
+          : readRow(record, layout, sign, context);
     if (typeof result === "string")
       refused.push({ line: record.line, text: record.text.slice(0, 120), reason: result });
     else rows.push(result);

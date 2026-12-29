@@ -229,7 +229,10 @@ export function description({ charge, readWeight, ownDensity, readDensity, mode 
   }
   const first = `Your ${charge.yours.shape} ${position(ownDensity)} (${densityText(ownDensity)}).`;
   const reading = readWeight || "size";
-  const second = `The ${reading} reading ${position(readDensity)} (${densityText(readDensity)}).`;
+  const second =
+    !readWeight && !charge.theirs.sides
+      ? "The second parcel is shown at your weight."
+      : `The ${reading} reading ${position(readDensity)} (${densityText(readDensity)}).`;
   if (mode.kind === "label") return `${first} ${second} A sample hazard diamond appears underneath.`;
   if (mode.kind === "shell") return `${first} A clear outline shows the size ${carrierNames[charge.carrier]} recorded.`;
   if (mode.kind === "long") return `${first} The floats mark ${mode.read} inches against a ${mode.limit} inch limit.`;

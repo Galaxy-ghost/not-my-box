@@ -4,7 +4,7 @@ import { rule, sortCharge } from "../src/engine/rule.ts";
 import { gramsPerOunce } from "../src/engine/units.ts";
 import { examples } from "../src/page/examples.ts";
 import { boxes, Motion } from "../src/sea/motion.ts";
-import { layers, projection, scene, volume } from "../src/sea/scene.ts";
+import { description, layers, projection, scene, volume } from "../src/sea/scene.ts";
 
 const cases = examples("2026-12-29");
 const desktop = {
@@ -87,4 +87,11 @@ test("the copy rebound clears the phone form even at its peak", () => {
     const roof = read.center[1] - read.height - (read.center[2] + read.depth) * projection;
     assert.ok(roof >= phone.formBottom);
   }
+});
+
+test("a charge alone describes the comparison at the seller's weight", () => {
+  const charge = { ...cases.copper, cents: 1234, theirs: { oz: null, sides: null } };
+  const words = description(scene(charge, rule(charge), phone));
+  assert.match(words, /at your weight/);
+  assert.doesNotMatch(words, /reading/);
 });

@@ -45,8 +45,20 @@ export function sentences({ yours, theirs, carrier, cents }: Charge, unit: Unit,
 }
 
 export function numberValue(raw: string) {
-  const value = raw.trim().replace(",", ".");
-  return /^(?:\d+\.?\d*|\.\d+)$/.test(value) ? Number(value) : 0;
+  const value = raw.trim();
+  if (!/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(value)) return 0;
+  const number = Number(value.replaceAll(",", ""));
+  return Number.isFinite(number) ? number : 0;
+}
+
+export function invalidNumbers(input: Sentences) {
+  const values = [input.weight, input.readWeight, input.fee, ...input.size, ...input.readSize];
+  return (
+    values.some((value) => value && !numberValue(value)) ||
+    [...input.size, ...input.readSize].some((value) => numberValue(value) > 1000) ||
+    toOunces(numberValue(input.weight), input.unit) > 10000 * ouncesPerPound ||
+    toOunces(numberValue(input.readWeight), input.readUnit) > 10000 * ouncesPerPound
+  );
 }
 
 function sides([length, width, height]: Dimensions): Sides | null {
@@ -60,14 +72,7 @@ export function readSentences(input: Sentences, details: Details): Charge | null
   const readSize = sides(input.readSize);
   const readWeight = numberValue(input.readWeight);
   const fee = numberValue(input.fee);
-  if (
-    !size ||
-    !weight ||
-    (!readSize && input.readSize.some(Boolean)) ||
-    (!readWeight && input.readWeight) ||
-    (!fee && input.fee)
-  )
-    return null;
+  if (!size || !weight || (!readSize && input.readSize.some(Boolean)) || invalidNumbers(input)) return null;
   return {
     ...details,
     service: input.carrier === "usps" ? details.service : null,

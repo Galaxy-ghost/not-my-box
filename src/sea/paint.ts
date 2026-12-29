@@ -94,7 +94,7 @@ function floats({ pose, target }: Motion) {
   const unit = [2, 5, 10].find((inches) => inches * pose.scale >= 9) ?? 10;
   return {
     pitch: unit * pose.scale,
-    count: mode.kind === "long" ? (pose.rope * mode.read) / unit : 0,
+    count: mode.kind === "long" ? Math.min(500, (pose.rope * mode.read) / unit) : 0,
     limit: mode.kind === "long" ? mode.limit / unit : 0,
     gap: mode.kind === "long" && mode.girth && wide ? theirs[0] / unit : -9,
   };

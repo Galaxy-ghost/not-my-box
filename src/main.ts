@@ -2,7 +2,7 @@ import { rule, sortCharge } from "./engine/rule.ts";
 import type { Charge } from "./engine/types.ts";
 import { dress, fill, inputs, keyboard } from "./page/controls.ts";
 import { examples } from "./page/examples.ts";
-import { inUnit, numberValue, readSentences, today } from "./page/form.ts";
+import { inUnit, invalidNumbers, readSentences, today } from "./page/form.ts";
 import { body, details, element, field, grow, letter } from "./page/letter.ts";
 import { download, picture } from "./page/picture.ts";
 import { follow, seat } from "./page/stage.ts";
@@ -79,10 +79,12 @@ function showWords(headline: string, why: string, copyLabel: string | null) {
 function incomplete(charge: Charge | null) {
   const data = inputs();
   const someSides = data.readSize.some(Boolean) && !data.readSize.every(Boolean);
-  const malformed = [data.weight, ...data.size, data.readWeight, ...data.readSize, data.fee].some(
-    (value) => value && !numberValue(value),
-  );
-  if (malformed) showWords("Check the numbers.", "Use a positive number in each field you fill in.", null);
+  if (invalidNumbers(data))
+    showWords(
+      "Check the numbers.",
+      "Use positive numbers up to 1,000 inches or 10,000 lb. Use commas only for thousands.",
+      null,
+    );
   else if (charge) showWords("What did they read?", "Add the carrier’s weight, size or extra charge.", null);
   else if (someSides)
     showWords("Check the measurements.", "Enter all three carrier measurements or leave all three blank.", null);

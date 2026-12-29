@@ -36,6 +36,13 @@ function fairSides(charge: Charge): Sides {
   return fairReading(charge) ? charge.theirs.sides : [a, b, c];
 }
 
+/** A billed step is rounded up. The parcel may have weighed barely more than the step below. */
+function leastWeight(billedOz: number) {
+  const oz = billedOz === 15.999 ? lb : billedOz;
+  const step = oz > lb ? lb : 4;
+  return oz % step === 0 ? oz - step : oz;
+}
+
 function overLimit(charge: Charge, read: Read): Finding | null {
   const prefix = ruleSet(charge);
   const {
@@ -77,8 +84,9 @@ const densest = solids.at(-1)!;
 
 function density(charge: Charge, gcm3: number | null): Finding | null {
   if (gcm3 === null) return null;
+  const leastGcm3 = (leastWeight(charge.theirs.oz!) * gramsPerOunce) / outerCm3(charge.yours.sides);
   // The heaviest one the reading still beats, so "heavier than solid steel" is always true.
-  const material = solids.findLast((m) => m.gcm3 < gcm3);
+  const material = solids.findLast((m) => m.gcm3 < leastGcm3);
   if (!material) return null;
   const strength = material === densest ? "proof" : charge.yours.shape === "mailer" ? "hint" : "strong";
   const blockOz = (material.gcm3 * outerCm3(charge.yours.sides)) / gramsPerOunce;
@@ -261,6 +269,17 @@ function minimumWeight(charge: Charge, read: Read): Finding | null {
   };
 }
 
+function billFor(charge: Charge, sides: Sides, dimPounds: number, read: Read) {
+  let oz = Math.max(roundedWeight(charge, read) ?? charge.yours.oz, dimPounds * lb);
+  for (const tier of minimums(charge, sides)) {
+    if (!triggered(tier, read)) continue;
+    const minimum = read(tier.pounds);
+    if (typeof minimum !== "number") return null;
+    oz = Math.max(oz, minimum * lb);
+  }
+  return oz;
+}
+
 function billingCeiling(charge: Charge, read: Read): Finding | null {
   const billedOz = charge.theirs.oz;
   if (billedOz === null || billedOz <= charge.yours.oz) return null;
@@ -268,13 +287,8 @@ function billingCeiling(charge: Charge, read: Read): Finding | null {
   if (weight === null || billedOz <= weight) return null;
   const sides = fairSides(charge);
   const dim = dimWeight(charge, sides, read);
-  let ceilingOz = Math.max(weight, (dim?.pounds ?? 0) * lb);
-  for (const tier of minimums(charge, sides)) {
-    if (!triggered(tier, read)) continue;
-    const minimum = read(tier.pounds);
-    if (typeof minimum !== "number") return null;
-    ceilingOz = Math.max(ceilingOz, minimum * lb);
-  }
+  const ceilingOz = billFor(charge, sides, dim?.pounds ?? 0, read);
+  if (ceilingOz === null) return null;
   if (billedOz === ceilingOz && !charge.theirs.sides)
     return {
       id: "possible-size",
@@ -286,20 +300,32 @@ function billingCeiling(charge: Charge, read: Read): Finding | null {
       condition: dim?.pounds === billedOz / lb ? dim.condition : null,
     };
   if (billedOz <= ceilingOz) return null;
-  const times = billedOz / charge.yours.oz;
+  const times = leastWeight(billedOz) / charge.yours.oz;
   const above = billedOz - ceilingOz;
   const strength = (above >= lb && times >= 1.5) || (above >= lb / 2 && times >= 4) ? "strong" : "hint";
   return { id: "no-route", side: "yours", strength, rules: [], billedOz, ceilingOz };
 }
 
-function outerSize(charge: Charge): Finding | null {
+/** A fair size that leaves every charge the same cannot be the reason for an extra charge. */
+function sizeChangesBill(charge: Charge, read: Read) {
+  const charges = (sides: Sides) => {
+    const parcel: Charge = { ...charge, yours: { ...charge.yours, sides }, theirs: { oz: null, sides: null } };
+    const dim = dimWeight(parcel, sides, read);
+    const bill = billFor(parcel, sides, dim && dim.condition !== "air" ? dim.pounds : 0, read);
+    return [bill, ...fees[ruleSet(charge)].filter((path) => feeApplies(parcel, feeKey(path), read))].join();
+  };
+  return charges(charge.yours.sides) !== charges(charge.theirs.sides!);
+}
+
+function outerSize(charge: Charge, read: Read): Finding | null {
   const { yours, theirs } = charge;
-  const read = theirs.sides;
-  if (!read || !fairReading(charge)) return null;
-  if (read.every((side, i) => side === yours.sides[i])) return null;
+  const sides = theirs.sides;
+  if (!sides || !fairReading(charge)) return null;
+  if (sides.every((side, i) => side === yours.sides[i])) return null;
   const box = rounded(yours.sides);
-  const strength = read.every((side, i) => side === box[i]) ? "proof" : "strong";
-  return { id: "outer-size", side: "theirs", strength, rules: [], rounded: box, read };
+  const strength = sides.every((side, i) => side === box[i]) ? "proof" : "strong";
+  const changesBill = sizeChangesBill(charge, read);
+  return { id: "outer-size", side: "theirs", strength, rules: [], rounded: box, read: sides, changesBill };
 }
 
 function feeApplies(charge: Charge, fee: string, read: Read) {
@@ -444,8 +470,11 @@ function checkService(charge: Charge) {
     const step = check("rounding", rounding);
     if (!dim && !fromSize && !step && minimum?.side !== "theirs") {
       const ceiling = check("no-route", billingCeiling);
+      // A missing rule may hold a minimum that has nothing to do with the scale.
+      const unknown = notChecked.some((skipped) => skipped.check === "no-route");
       // A hidden size can explain a billed weight below the ceiling. It need not be a scale reading.
-      if (!minimum && (charge.theirs.sides || ceiling?.id === "no-route")) check("density", (c) => density(c, gcm3));
+      if (!minimum && !unknown && (charge.theirs.sides || ceiling?.id === "no-route"))
+        check("density", (c) => density(c, gcm3));
     }
   }
   check("outer-size", outerSize);

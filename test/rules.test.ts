@@ -198,19 +198,36 @@ test("matching sides in a different order still count as fair in a weight disput
   assert.equal(result.fair, "size");
 });
 
-test("a disputed size does not reopen a weight explained by rounding", () => {
+test("a size read too small is no dispute when the billed weight is only rounded", () => {
+  for (const theirs of [
+    { oz: 32, sides: [11, 8, 4] as const },
+    { oz: 15.999, sides: [11, 8, 4] as const },
+  ]) {
+    const charge: Charge = { ...ground, yours: { oz: theirs.oz - 0.9, sides: [12, 9, 4], shape: "box" }, theirs };
+    assert.equal(rule(charge).verdict, "ask");
+    assert.equal(resultFor(charge).headline, "Ask what it was for.");
+  }
+});
+
+test("one weight step above the scale is a question, two are a dispute", () => {
+  const charge = (oz: number): Charge => ({
+    ...ground,
+    yours: { oz: 32, sides: [10, 8, 4], shape: "box" },
+    theirs: { oz, sides: null },
+  });
+  assert.equal(rule(charge(48)).verdict, "ask");
+  assert.equal(rule(charge(64)).verdict, "dispute");
+});
+
+test("a fair size that costs the same does not explain a charge", () => {
   const charge: Charge = {
     ...ground,
-    yours: { oz: 15, sides: [2, 2, 1], shape: "box" },
-    theirs: { oz: 15.999, sides: [1, 1, 1] },
+    yours: { oz: 30, sides: [10.2, 7.7, 3.1], shape: "box" },
+    theirs: { oz: null, sides: [11, 8, 4] },
+    cents: 36000,
   };
-  const result = rule(charge);
-  assert.equal(result.verdict, "dispute");
-  assert.equal(result.fair, "weight");
-  const text = disputeText(charge, result);
-  assert.ok(text);
-  assert.match(text, /volume/);
-  assert.doesNotMatch(text, /denser/);
+  assert.equal(rule(charge).verdict, "ask");
+  assert.match(resultFor(charge).why, /does not change the billed weight/);
 });
 
 test("every flat fee has a name a seller can read", () => {
@@ -326,7 +343,7 @@ test("rounding fractional sides to whole inches is proof", () => {
   assert.equal(finding(c, "outer-size")?.strength, "proof");
   assert.equal(resultFor(c).headline, "Pay it.");
   assert.doesNotMatch(resultFor(c).why, /contest/i);
-  assert.equal(resultFor({ ...c, theirs: { oz: null, sides: [13, 9, 4] } }).headline, "They are probably right.");
+  assert.equal(resultFor({ ...c, theirs: { oz: null, sides: [13, 10, 5] } }).headline, "They are probably right.");
   const advice = words.nextTimeWords(c, rule(c));
   assert.match(
     advice,

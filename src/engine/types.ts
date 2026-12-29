@@ -73,7 +73,13 @@ export type Finding = FindingBase &
     | ({ readonly id: "size-is-weight" } & DimensionalWeight)
     | ({ readonly id: "dimensional" } & DimensionalWeight)
     | { readonly id: "rounding"; readonly fromOz: number; readonly toOz: number }
-    | { readonly id: "outer-size"; readonly rounded: Sides; readonly read: Sides }
+    | {
+        readonly id: "outer-size";
+        readonly rounded: Sides;
+        readonly read: Sides;
+        /** False when both sizes cost the same under the rules here. */
+        readonly changesBill: boolean;
+      }
     | { readonly id: "flat-fee"; readonly fee: string; readonly cents: number }
     | {
         readonly id: "possible-size";

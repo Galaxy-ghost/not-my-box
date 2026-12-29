@@ -36,14 +36,17 @@ function decide(charge: Charge, findings: Finding[]): Pick<Ruling, "verdict" | "
   const sizeExplained = theirs.sides !== null && (!sizeChanged || !!size);
   const objections = findings.filter((f) => f.side === "yours" && f.strength !== "hint");
   const sizeDisputed = objections.some(
-    (f) => part(f) === "size" && (f.id !== "cannot-contain" || (theirs.oz !== null && theirs.oz > yours.oz)),
+    // A size that is too small cannot raise the price, so it only counts beside a weight nothing explains.
+    (f) =>
+      part(f) === "size" &&
+      (f.id !== "cannot-contain" || (weightChanged && !weight && theirs.oz !== null && theirs.oz > yours.oz)),
   );
   if (sizeDisputed) return { verdict: "dispute", fair: weight || theirs.oz === yours.oz ? "weight" : null };
   if (weightChanged && !weight && objections.some((f) => part(f) === "weight"))
     return { verdict: "dispute", fair: sizeExplained ? "size" : null };
   if (findings.some((f) => f.id === "flat-fee")) return { verdict: "different-question", fair: null };
-  const explained =
-    (!weightChanged || weight) && (!sizeChanged || size) && (size || (weight && weight.id !== "rounding"));
+  const cause = (size?.id === "outer-size" && size.changesBill) || (weight && weight.id !== "rounding");
+  const explained = (!weightChanged || weight) && (!sizeChanged || size) && cause;
   return { verdict: explained ? "pay" : "ask", fair: null };
 }
 

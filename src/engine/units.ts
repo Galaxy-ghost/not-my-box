@@ -22,7 +22,8 @@ export function toInches(length: number, unit: "in" | "cm") {
 }
 
 export function formatWeight(oz: number) {
-  const rounded = Number(oz.toFixed(3));
+  // USPS writes the top step below a pound as 15.999 oz. Labels show it as 1 lb.
+  const rounded = Number(oz.toFixed(3)) === 15.999 ? ouncesPerPound : Number(oz.toFixed(3));
   if (rounded < ouncesPerPound) return `${rounded} oz`;
   const pounds = Math.floor(rounded / ouncesPerPound);
   const remainder = Number((rounded % ouncesPerPound).toFixed(3));

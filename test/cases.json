@@ -168,7 +168,7 @@
       "cents": 2899,
       "assumed": ["weight 20 lb"],
       "expect": {
-        "ruling": "pay",
+        "ruling": "ask",
         "has": ["outer-size"],
         "not": ["over-limit"]
       }

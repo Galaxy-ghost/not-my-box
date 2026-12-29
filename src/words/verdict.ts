@@ -9,7 +9,7 @@ const headlines: Record<Verdict | "likely", string> = {
   dispute: "Contest it.",
   pay: "Pay it.",
   likely: "They are probably right.",
-  "different-question": "It is not the weight.",
+  "different-question": "It may not be the weight.",
   ask: "Ask for a second look.",
 };
 
@@ -78,7 +78,7 @@ function explanation(finding: Finding, charge: Charge): string {
       return `Carriers measure the sealed parcel at its widest points. That could explain the change from ${size(charge.yours.sides)} to ${size(finding.read)} inches.`;
     case "minimum-weight":
       if (finding.trigger === "yours")
-        return `A box your size is billed as at least ${pounds(finding.pounds)}, whatever it weighs.`;
+        return `A box that size is billed as at least ${pounds(finding.pounds)}, whatever it weighs.`;
       return finding.trigger === "theirs"
         ? `${pounds(finding.pounds)} is the least ${carrier} bills for a box the size they read.`
         : `${pounds(finding.pounds)} is also the least ${carrier} bills for a box over its size limits. Ask which size they read.`;
@@ -86,7 +86,7 @@ function explanation(finding: Finding, charge: Charge): string {
       const amount = (finding.cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
       const fee = `${amount} matches the ${carrier} ${feeName(finding.fee)} to the cent.`;
       return finding.fee === "hazmat_noncompliance"
-        ? `${fee} Turn the box over and look for an old battery or hazmat label on all six sides.`
+        ? `${fee} An old battery or hazmat label left on a reused box can trigger it.`
         : fee;
     }
     case "slip":
@@ -114,6 +114,12 @@ function unproven({ yours, theirs, carrier }: Charge) {
   return `${name} read what you shipped, or less. Ask what the charge is called.`;
 }
 
+/** The size is fair and costs nothing extra, so it cannot be what the charge is for. */
+function freeSize({ yours, theirs }: Charge, reasons: Finding[]) {
+  if (theirs.oz !== null && theirs.oz !== yours.oz) return;
+  return reasons.find((f) => f.id === "outer-size" && !f.changesBill);
+}
+
 function why(charge: Charge, { verdict, findings, fair }: Ruling, reasons: Finding[], first: boolean): string {
   switch (verdict) {
     case "dispute": {
@@ -131,6 +137,9 @@ function why(charge: Charge, { verdict, findings, fair }: Ruling, reasons: Findi
     case "different-question":
       return explanation(findings.find((f) => f.id === "flat-fee")!, charge);
     case "ask": {
+      const free = freeSize(charge, reasons);
+      if (free)
+        return `${explanation(free, charge)} That does not change the billed weight under the rules here. Ask what the charge is for.`;
       if (charge.theirs.oz === null) return unproven(charge);
       const possible = findings.find((f) => f.id === "possible-size");
       if (possible) return explanation(possible, charge);
@@ -156,9 +165,9 @@ export function verdictWords(charge: Charge, ruling: Ruling): Words {
   const { size, weight } = explanations(charge, ruling.findings);
   const reasons = [size, weight].filter((f) => f !== undefined);
   const likely = ruling.verdict === "pay" && reasons.some((f) => f.strength !== "proof");
-  const stepOnly = ruling.verdict === "ask" && weight?.id === "rounding";
+  const unnamed = ruling.verdict === "ask" && (weight?.id === "rounding" || freeSize(charge, reasons));
   return {
-    headline: stepOnly ? "Ask what it was for." : headlines[likely ? "likely" : ruling.verdict],
+    headline: unnamed ? "Ask what it was for." : headlines[likely ? "likely" : ruling.verdict],
     why: why(charge, ruling, reasons, false),
     copyLabel: ruling.verdict === "pay" ? null : label[ruling.verdict],
   };

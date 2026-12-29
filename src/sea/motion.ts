@@ -1,0 +1,279 @@
+import type { Sides } from "../engine/types.ts";
+import { clamp, density, layers, rest, type Scene, turnedAngle } from "./scene.ts";
+
+export const samples = 256;
+const damping = [0, 0.988, 0.9, 0.95, 0.95, 0.968, 0.968, 0.94, 0.968, 0.94];
+const ease = (value: number) => (value < 0.5 ? 2 * value * value : 1 - (-2 * value + 2) ** 2 / 2);
+const mix = (from: number, to: number, fraction: number) => from + (to - from) * fraction;
+function blendSides(from: Sides, to: Sides, fraction: number): Sides {
+  return [mix(from[0], to[0], fraction), mix(from[1], to[1], fraction), mix(from[2], to[2], fraction)];
+}
+
+interface Drop {
+  layer: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  age: number;
+}
+
+function pose(scene: Scene) {
+  const { scale, tops, depths, sky, yours, theirs, ownX, readX, ownDensity, readDensity, mode } = scene;
+  return {
+    scale,
+    sky,
+    yours,
+    theirs,
+    ownX,
+    readX,
+    ownDensity,
+    readDensity,
+    tops: [...tops],
+    depths: [...depths],
+    ownBottom: rest(ownDensity, yours[2] * scale, tops),
+    bottom: rest(readDensity, theirs[2] * scale, tops),
+    tilt: 0,
+    yaw: mode.kind === "long" ? 0.09 : 0.24,
+    turn: mode.kind === "label" ? turnedAngle : 0,
+    shell: Number(mode.kind === "shell"),
+    sticker: Number(mode.kind === "label"),
+    rope: Number(mode.kind === "long"),
+  };
+}
+
+export class Motion {
+  target: Scene;
+  pose: ReturnType<typeof pose>;
+  clock = 0;
+  drag: number | null = null;
+  drops: Drop[] = [];
+  waves = new Float32Array(samples * layers.length);
+  private currents = new Float32Array(samples * layers.length);
+  private speed = 0;
+  private ownSpeed = 0;
+  private spin = 0;
+  private turnTime = 0;
+  private lift = 0;
+  private tween: { from: number; to: number; time: number; duration: number } | null = null;
+
+  constructor(scene: Scene) {
+    this.target = scene;
+    this.pose = pose(scene);
+  }
+
+  open() {
+    if (this.target.last === 1) return;
+    this.pose.bottom = this.pose.ownBottom;
+    this.pose.readDensity = this.pose.ownDensity;
+    this.tweenTo(this.target.readDensity, 0.25);
+  }
+
+  change(scene: Scene) {
+    this.lift = 0;
+    this.target = scene;
+    this.tweenTo(scene.readDensity, 0);
+  }
+
+  private tweenTo(to: number, delay: number) {
+    const from = this.pose.readDensity;
+    this.tween = { from, to, time: -delay, duration: clamp(Math.abs(Math.log(to / from)) * 0.4, 0.22, 1.7) };
+  }
+
+  knockBack() {
+    const { ownDensity, last } = this.target;
+    const { readX, theirs, scale, readDensity } = this.pose;
+    this.lift = 3;
+    this.tween = { from: readDensity, to: ownDensity, time: 0, duration: 0.34 };
+    this.speed = -1500;
+    for (let layer = 1; layer <= last; layer++) this.splash(layer, readX, theirs[0] * scale * 0.5, -700);
+  }
+
+  private splash(layer: number, x: number, half: number, speed: number) {
+    const strength = Math.min(1, Math.abs(speed) / 900);
+    const { view, wide } = this.target;
+    for (let column = 0; column < samples; column++) {
+      const dx = ((column / (samples - 1)) * view.width - x) / half;
+      const crest = Math.exp(-(((Math.abs(dx) - 1.25) * 2.6) ** 2)) - 0.55 * Math.exp(-dx * dx * 2);
+      this.currents[layer * samples + column]! -= Math.sign(speed) * strength * 9 * crest;
+    }
+    const count = Math.round(6 + 22 * strength);
+    for (let index = 0; index < count && this.drops.length < 220; index++) {
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      this.drops.push({
+        x: x + sign * half * (0.85 + Math.random() * 0.4),
+        y: this.pose.tops[layer]! - 2,
+        vx: sign * (40 + Math.random() * 190) * strength,
+        vy: -(140 + Math.random() * 520) * strength,
+        radius: (1.2 + Math.random() * Math.random() * 6) * (wide ? 1 : 0.75),
+        layer,
+        age: 0,
+      });
+    }
+  }
+
+  private turnBox(dt: number, blend: number) {
+    if (this.target.mode.kind !== "label") {
+      this.pose.turn = mix(this.pose.turn, 0, blend);
+      this.turnTime = 0;
+      return;
+    }
+    this.turnTime = (this.turnTime + dt) % 9.2;
+    const time = this.turnTime;
+    this.pose.turn = turnedAngle * ease(clamp(Math.min(time - 1.6, 8.4 - time), 0, 1));
+  }
+
+  private approach(dt: number) {
+    const current = this.pose;
+    const target = this.target;
+    const blend = 1 - Math.exp(-dt * 7);
+    const faster = 1 - Math.exp(-dt * 11);
+    if (this.lift > 0) {
+      this.lift = Math.max(0, this.lift - dt);
+      if (!this.lift) this.tweenTo(target.readDensity, 0);
+    }
+    for (let layer = 1; layer < layers.length; layer++) {
+      current.tops[layer] = mix(current.tops[layer]!, target.tops[layer]!, blend);
+      current.depths[layer] = mix(current.depths[layer]!, target.depths[layer]!, blend);
+    }
+    for (const key of ["scale", "sky", "ownX", "readX"] as const) current[key] = mix(current[key], target[key], blend);
+    current.yours = blendSides(current.yours, target.yours, faster);
+    current.theirs = blendSides(current.theirs, this.lift ? target.yours : target.theirs, faster);
+    current.ownDensity = density(target.charge.yours.oz, current.yours);
+    current.yaw = mix(current.yaw, target.mode.kind === "long" ? 0.09 : 0.24, blend);
+    current.shell = mix(current.shell, Number(target.mode.kind === "shell"), blend);
+    current.sticker = mix(current.sticker, Number(target.mode.kind === "label"), blend);
+    const rope = target.mode.kind === "long" ? (this.lift ? target.mode.yours / target.mode.read : 1) : 0;
+    current.rope = mix(current.rope, rope, 1 - Math.exp(-dt * 3));
+    if (this.tween) {
+      const tween = this.tween;
+      tween.time += dt;
+      const fraction = clamp(tween.time / tween.duration, 0, 1);
+      current.readDensity =
+        fraction === 1 ? tween.to : Math.exp(mix(Math.log(tween.from), Math.log(tween.to), ease(fraction)));
+      if (fraction === 1) this.tween = null;
+    }
+    this.turnBox(dt, blend);
+  }
+
+  private displace(layer: number, depth: number, height: number, half: number) {
+    if (this.speed <= 120 || depth <= 0 || depth >= height + 70) return;
+    const width = this.target.view.width;
+    const strength = Math.min(1, (this.speed - 120) / 500);
+    const limit = Math.min(depth, 56) * strength * Math.max(0, 1 - Math.max(0, depth - height) / 70);
+    const start = Math.max(0, Math.floor(((this.pose.readX - half * 1.5) / width) * samples));
+    const end = Math.min(samples - 1, Math.ceil(((this.pose.readX + half * 1.5) / width) * samples));
+    for (let column = start; column <= end; column++) {
+      const distance = Math.abs((column / (samples - 1)) * width - this.pose.readX) / half;
+      const shape = clamp((1.45 - distance) / 0.5, 0, 1);
+      const index = layer * samples + column;
+      this.waves[index] = Math.max(this.waves[index]!, limit * shape * shape * (3 - 2 * shape));
+    }
+  }
+
+  private integrate(dt: number) {
+    const box = this.pose;
+    const desired = rest(box.ownDensity, box.yours[2] * box.scale, box.tops);
+    this.ownSpeed += ((desired - box.ownBottom) * 90 - this.ownSpeed * 7) * dt;
+    box.ownBottom += this.ownSpeed * dt;
+    const height = box.theirs[2] * box.scale;
+    const target = this.drag ?? rest(box.readDensity, height, box.tops);
+    const previous = box.bottom;
+    const acceleration = clamp((target - box.bottom) * (this.drag ? 500 : 90), -14000, 9000);
+    this.speed += (acceleration - this.speed * (this.drag ? 40 : this.lift ? 6.5 : 11)) * dt;
+    box.bottom += this.speed * dt;
+    const half = box.theirs[0] * box.scale * 0.5;
+    for (let layer = 1; layer < layers.length; layer++) {
+      const surface = box.tops[layer]!;
+      if (previous < surface !== box.bottom < surface && Math.abs(this.speed) > 110) {
+        this.splash(layer, box.readX, half, this.speed);
+        this.spin += (Math.random() < 0.5 ? -1 : 1) * Math.min(3.2, Math.abs(this.speed) / 260);
+      }
+      this.displace(layer, box.bottom - surface, height, half);
+    }
+    this.spin += (-box.tilt * 70 - this.spin * 5) * dt;
+    box.tilt += this.spin * dt;
+  }
+
+  private ripple() {
+    const { waves, currents } = this;
+    for (let layer = 1; layer < layers.length; layer++) {
+      const start = layer * samples;
+      const end = start + samples - 1;
+      for (let index = start; index <= end; index++) {
+        const neighbours = waves[Math.max(start, index - 1)]! + waves[Math.min(end, index + 1)]!;
+        currents[index] =
+          (currents[index]! + (neighbours - 2 * waves[index]!) * 0.24 - waves[index]! * 0.004) * damping[layer]!;
+      }
+      for (let index = start; index <= end; index++) waves[index] = clamp(waves[index]! + currents[index]!, -50, 70);
+    }
+  }
+
+  step(dt: number) {
+    this.clock += dt;
+    this.approach(dt);
+    for (let substep = 0; substep < 4; substep++) this.integrate(dt / 4);
+    this.ripple();
+    this.ripple();
+    for (const drop of this.drops) {
+      drop.age += dt;
+      drop.vy += 1500 * dt;
+      drop.x += drop.vx * dt;
+      drop.y += drop.vy * dt;
+    }
+    this.drops = this.drops.filter(
+      (drop) => drop.age < 1.6 && !(drop.vy > 0 && drop.y > this.pose.tops[drop.layer]! + 4),
+    );
+  }
+}
+
+function rotation(yaw: number, pitch: number, roll: number) {
+  const cosine = Math.cos(yaw),
+    sine = Math.sin(yaw);
+  const pitchCos = Math.cos(pitch),
+    pitchSin = Math.sin(pitch);
+  const rollCos = Math.cos(roll),
+    rollSin = Math.sin(roll);
+  return [
+    cosine * rollCos + sine * pitchSin * rollSin,
+    -cosine * rollSin + sine * pitchSin * rollCos,
+    sine * pitchCos,
+    pitchCos * rollSin,
+    pitchCos * rollCos,
+    -pitchSin,
+    -sine * rollCos + cosine * pitchSin * rollSin,
+    sine * rollSin + cosine * pitchSin * rollCos,
+    cosine * pitchCos,
+  ];
+}
+
+function place(size: Sides, scale: number, matrix: number[], x: number, bottom: number) {
+  const half = [(size[0] * scale) / 2, (size[2] * scale) / 2, (size[1] * scale) / 2];
+  const extent = (row: number) =>
+    half.reduce((sum, length, column) => sum + Math.abs(matrix[row * 3 + column]!) * length, 0);
+  const height = extent(1),
+    depth = extent(2);
+  return {
+    half,
+    matrix,
+    center: [x, bottom - height, depth + 3] as [number, number, number],
+    width: extent(0),
+    height,
+    depth,
+  };
+}
+
+export function boxes({ pose, clock }: Motion) {
+  const { scale, yours, theirs, ownX, readX, bottom, shell } = pose;
+  const own = place(yours, scale, rotation(-0.24, 0, Math.sin(clock * 0.9) * 0.012), ownX, pose.ownBottom);
+  const matrix = rotation(pose.yaw, pose.turn, pose.tilt + Math.sin(clock * 0.8 + 1) * 0.01);
+  const read = place(blendSides(theirs, yours, shell), scale, matrix, readX, bottom);
+  const outline = place(theirs, scale, matrix, readX, bottom);
+  if (shell > 0.02) {
+    read.center[1] -= 1.5;
+    const near = Math.max(read.center[2], outline.center[2]);
+    read.center[2] = outline.center[2] = near;
+  }
+  return [own, read, outline] as const;
+}

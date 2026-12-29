@@ -1,5 +1,5 @@
 import type { Charge } from "../engine/types.ts";
-import { toOunces } from "../engine/units.ts";
+import { ouncesPerPound, toOunces } from "../engine/units.ts";
 import { clamp, layers } from "../sea/scene.ts";
 import { inUnit, numberValue, type Sentences, sentences } from "./form.ts";
 import { element, field, setDetails } from "./letter.ts";
@@ -11,7 +11,7 @@ const form = element("say");
 const fields = [...form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select")];
 
 export function fill(charge: Charge, empty: boolean) {
-  const values = sentences(charge, charge.yours.oz === 48 ? "lb" : "oz", "lb");
+  const values = sentences(charge, charge.yours.oz % ouncesPerPound === 0 ? "lb" : "oz", "lb");
   for (const name of scalar) field(name).value = values[name];
   own.forEach((id, index) => {
     field(id).value = values.size[index]!;

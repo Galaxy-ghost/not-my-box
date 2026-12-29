@@ -1,4 +1,3 @@
-import { formatWeight } from "../engine/units.ts";
 import { boxes, type Motion, samples } from "./motion.ts";
 import { bands, layers, type Scene, sizeText } from "./scene.ts";
 import water from "./water.glsl?raw";
@@ -36,11 +35,10 @@ function sticker() {
   return canvas;
 }
 
-export function printLines({ mode, charge, yours, theirs }: Scene) {
-  const weight = charge.theirs.oz === null ? "" : formatWeight(charge.theirs.oz);
-  const sizeFirst = mode.kind === "long" || !weight;
-  const own = [formatWeight(charge.yours.oz), sizeText(yours)];
-  const read = [weight, charge.theirs.sides || weight ? sizeText(theirs) : ""];
+function printLines({ mode, charge, yours, theirs, ownWeight, readWeight }: Scene) {
+  const sizeFirst = mode.kind === "long" || !readWeight;
+  const own = [ownWeight, sizeText(yours)];
+  const read = [readWeight, charge.theirs.sides || readWeight ? sizeText(theirs) : ""];
   if (sizeFirst) {
     own.reverse();
     read.reverse();
@@ -286,11 +284,10 @@ function flat(canvas: HTMLCanvasElement) {
       context.fillStyle = "#22120a";
       context.font = `800 ${Math.min(parcel.height * 1.1, parcel.width * 0.5)}px "Parcel Sans",sans-serif`;
       context.textBaseline = "middle";
-      context.fillText(lines[0]!, left + parcel.width * 0.14, y, front * 0.86);
       if (index && pose.sticker > 0.5 && pose.turn < -0.6) {
         const radius = Math.min(parcel.width, parcel.height);
         context.drawImage(label, x - radius, y - radius, radius * 2, radius * 2);
-      }
+      } else context.fillText(lines[0]!, left + parcel.width * 0.14, y, front * 0.86);
     }
     if (pose.shell > 0.02) {
       const outline = parcels[2];

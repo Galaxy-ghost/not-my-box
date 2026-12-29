@@ -1,4 +1,3 @@
-import { formatWeight } from "../engine/units.ts";
 import { boxes, type Motion } from "../sea/motion.ts";
 import {
   bands,
@@ -10,7 +9,6 @@ import {
   markers,
   projection,
   type Scene,
-  sizeText,
 } from "../sea/scene.ts";
 import { carrierNames } from "../words/verdict.ts";
 import { element, strata } from "./letter.ts";
@@ -58,14 +56,12 @@ export function seat(target: Scene) {
 export function captions(target: Scene, turned: boolean) {
   const { charge, readDensity, ownDensity } = target;
   const carrier = carrierNames[charge.carrier];
-  const reading =
-    charge.theirs.oz === null
-      ? charge.theirs.sides
-        ? sizeText(charge.theirs.sides)
-        : ""
-      : formatWeight(charge.theirs.oz);
-  const title = turned ? "Look for one like this" : reading ? `What ${carrier} read` : "At your weight";
-  const detail = charge.theirs.oz !== null ? `${reading} · ` : "";
+  const title = turned
+    ? "Look for one like this"
+    : charge.theirs.sides || target.readWeight
+      ? `What ${carrier} read`
+      : "At your weight";
+  const detail = target.readWeight ? `${target.readWeight} · ` : "";
   return [
     ["What you shipped", densityText(ownDensity)],
     [title, `${detail}${densityText(readDensity)}`],
@@ -97,6 +93,13 @@ export function follow(motion: Motion) {
       }
     }
     const top = tops[index]!;
+    // A label crossing the form or ruling would obscure the numbers beneath it.
+    const overWords =
+      top - node.offsetHeight < view.formBottom ||
+      (top >= target.ruleTop &&
+        top - node.offsetHeight <= target.ruleTop + view.ruleHeight &&
+        pose.readX - node.offsetWidth / 2 < target.margin + view.ruleWidth);
+    node.style.opacity = overWords ? "0" : "1";
     const padding = node.offsetWidth / 2 + margin * 0.45;
     const x = clamp(index ? pose.readX : pose.ownX, padding, view.width - padding);
     node.style.left = `${x}px`;

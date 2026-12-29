@@ -289,6 +289,10 @@ vec3 shade(vec2 p) {
   } else {
     float dep = p.y - yy[li];
     vec3 back = mat(li, vec2(p.x, dep), uT);
+    if (li == uTall && li == 3)
+      back = mix(back, vec3(.057,.042,.037), .90 * (1. - smoothstep(uCalm-80.,uCalm+310.,p.x)));
+    if (li == uTall && li == 2)
+      back = mix(back, vec3(.92,.43,.028), .60 * (1. - smoothstep(uCalm-80.,uCalm+310.,p.x)));
     if (li == uTall && (li == 4 || li == 6 || li == 8))
       back = mix(back,
                  li == 4   ? vec3(.60, .78, .86)
@@ -391,7 +395,7 @@ vec3 shade(vec2 p) {
   float strength = 1. - smoothstep(uCalm, uCalm + 140., p.x);
   strength *= smoothstep(uText.x - 22., uText.x, p.y) * (1. - smoothstep(uText.y, uText.y + 24., p.y));
   bool dark = uTall == 1 || uTall == 3 || uTall == 5 || uTall == 7 || uTall == 9;
-  vec3 safe = dark ? min(display, vec3(.43)) : max(display, vec3(.75, .57, .47));
+  vec3 safe = dark ? min(display, vec3(.43)) : max(display, vec3(.79, .57, .17));
   return mix(display, safe, strength);
 }
 float face(vec2 p) {  // which surface is under this point, to find the edges that need smoothing

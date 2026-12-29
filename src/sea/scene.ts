@@ -1,6 +1,6 @@
 import { materials } from "../engine/materials.ts";
 import type { Charge, Ruling, Sides } from "../engine/types.ts";
-import { cmPerInch, formatWeight, gramsPerOunce } from "../engine/units.ts";
+import { cmPerInch, gramsPerOunce, ouncesPerPound } from "../engine/units.ts";
 import { carrierNames } from "../words/verdict.ts";
 
 export const projection = 0.25;
@@ -76,10 +76,16 @@ export interface Viewport {
   formBottom: number;
   ruleHeight: number;
   ruleWidth: number;
+  unit: "lb" | "oz";
+  readUnit: "lb" | "oz";
 }
 
 export function marginFor(width: number) {
   return width >= 760 ? clamp(width * 0.045, 40, 88) : Math.min(20, width * 0.05);
+}
+
+function weightText(oz: number, unit: "oz" | "lb") {
+  return `${Number((unit === "lb" ? oz / ouncesPerPound : oz).toFixed(8))} ${unit}`;
 }
 
 export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
@@ -89,8 +95,10 @@ export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
   const mode = illustration(charge, ruling);
   const yours = charge.yours.sides;
   const theirs = charge.theirs.sides ?? yours;
+  const ownWeight = weightText(charge.yours.oz, view.unit);
+  const readWeight = charge.theirs.oz === null ? "" : weightText(charge.theirs.oz, view.readUnit);
   const ownDensity = density(charge.yours.oz, yours);
-  const readDensity = ruling.gcm3 ?? density(charge.yours.oz, theirs);
+  const readDensity = ruling.gcm3 ?? (mode.kind === "shell" ? ownDensity : density(charge.yours.oz, theirs));
   const ownLayer = layerOf(ownDensity);
   const readLayer = layerOf(readDensity);
   const deepest = Math.max(ownLayer, readLayer);
@@ -116,7 +124,7 @@ export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
       (width * (wide ? 0.215 : 0.37)) / (widest + deepestSide * 0.22),
       (wide ? Math.max(270, height * 0.53 - formBottom - 40) : height * 0.25) / turned,
     );
-  const cap = wide ? 43 : 49;
+  const cap = wide ? 43 : 51;
   const above = (size: Sides, value: number) => size[2] * (1 - Math.min(1, value)) + size[1] * projection;
   const headroom = Math.max(
     above(yours, ownDensity),
@@ -125,13 +133,12 @@ export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
   if (!sinking)
     scale = Math.min(
       scale,
-      Math.max(60, height - formBottom - ruleHeight - cap - (mode.kind === "long" ? 135 : 85)) /
+      Math.max(60, height - formBottom - ruleHeight - cap - (mode.kind === "long" ? 135 : wide ? 116 : 85)) /
         (headroom + Math.max(yours[2] * ownDensity, theirs[2] * readDensity)),
     );
   const need = headroom * scale + cap + (wide ? 14 : 8);
-  const tops = layers.map((_, index) => height + 4000 + index * 60);
+  const tops = layers.map(() => 0);
   const depths = layers.map(() => 58);
-  tops[0] = 0;
   tops[1] = formBottom + need;
   let ruleTop: number;
   let hero: number;
@@ -148,7 +155,7 @@ export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
       : Math.max(band, boxHeight - submerged + deepestSide * scale * projection + cap + 18);
     const titleGap = wide ? 37 : 35;
     let room = titleGap + ruleHeight + clearance;
-    let bottom = Math.max(wide ? 100 : 78, submerged + 38);
+    let bottom = Math.max(wide ? 90 : 72, submerged + 34);
     let water = wide ? 62 : 50;
     let thin = wide ? 39 : 32;
     const excess = Math.max(0, height - tops[1]! - room - (tall > 1 ? water + (tall - 2) * thin : 0) - bottom);
@@ -175,6 +182,8 @@ export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
     ruleTop = tops[1]! + under;
     hero = Math.max(height, ruleTop + ruleHeight + 36);
   }
+  // During a change of example a disappearing layer only needs to clear the frame.
+  for (let index = last + 1; index < layers.length; index++) tops[index] = hero + (index - last) * 80;
   const half = (size: Sides) => ((size[0] * 0.97 + size[1] * 0.24) * scale) / 2;
   let readX = wide ? width - margin - half(theirs) - width * 0.02 : width * 0.735;
   let ownX = wide ? readX - half(theirs) - half(yours) - width * 0.055 : width * 0.265;
@@ -188,6 +197,8 @@ export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
   const sky = Math.min(wide ? 96 : 64, Math.max(34, (tops[1]! - formBottom) * 0.45));
   return {
     charge,
+    ownWeight,
+    readWeight,
     view,
     mode,
     wide,
@@ -210,13 +221,13 @@ export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
 }
 export type Scene = ReturnType<typeof scene>;
 
-export function description({ charge, ownDensity, readDensity, mode }: Scene) {
+export function description({ charge, readWeight, ownDensity, readDensity, mode }: Scene) {
   function position(value: number) {
     const layer = layerOf(value);
     return layer === 1 ? "floats" : layer === layers.length ? "sinks past osmium" : `sinks to ${layers[layer]!.name}`;
   }
   const first = `Your ${charge.yours.shape} ${position(ownDensity)} (${densityText(ownDensity)}).`;
-  const reading = charge.theirs.oz === null ? "size" : formatWeight(charge.theirs.oz);
+  const reading = readWeight || "size";
   const second = `The ${reading} reading ${position(readDensity)} (${densityText(readDensity)}).`;
   if (mode.kind === "label") return `${first} ${second} A sample hazard diamond appears underneath.`;
   if (mode.kind === "shell") return `${first} A clear outline shows the size ${carrierNames[charge.carrier]} recorded.`;

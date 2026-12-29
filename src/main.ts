@@ -2,7 +2,7 @@ import { rule, sortCharge } from "./engine/rule.ts";
 import type { Charge } from "./engine/types.ts";
 import { dress, fill, inputs, keyboard } from "./page/controls.ts";
 import { examples } from "./page/examples.ts";
-import { inUnit, readSentences, today } from "./page/form.ts";
+import { inUnit, numberValue, readSentences, today } from "./page/form.ts";
 import { body, details, element, field, grow, letter } from "./page/letter.ts";
 import { download, picture } from "./page/picture.ts";
 import { follow, seat } from "./page/stage.ts";
@@ -19,7 +19,6 @@ const ruling = element("rule");
 const copyButtons = [element("copy"), element("copyAgain")];
 const buttons = document.querySelectorAll<HTMLButtonElement>("nav button");
 const save = element("save");
-const cases = examples(today());
 let motion: Motion | null = null;
 let quality = 1;
 let lastFrame = 0;
@@ -72,19 +71,31 @@ function showWords(headline: string, why: string, copyLabel: string | null) {
   element("why").textContent = why.replace(/(\d) (lb|oz|in\b)/g, "$1\u00a0$2");
   for (const button of copyButtons) {
     button.hidden = !copyLabel;
+    button.dataset.label = copyLabel ?? "";
     button.textContent = copyLabel;
   }
 }
 
 function incomplete(charge: Charge | null) {
   const data = inputs();
-  const someSides = data.readSize.some(Boolean);
-  const prompt = charge ? "What did they read?" : someSides ? "Check the measurements." : "What did you ship?";
-  const hint = charge
-    ? "Add the carrier’s weight, size or extra charge."
-    : someSides
-      ? "Enter all three carrier measurements or leave all three blank."
-      : "Enter the weight and all three outside measurements in inches.";
+  const someSides = data.readSize.some(Boolean) && !data.readSize.every(Boolean);
+  const malformed = [data.weight, ...data.size, data.readWeight, ...data.readSize, data.fee].some(
+    (value) => value && !numberValue(value),
+  );
+  const prompt = malformed
+    ? "Check the numbers."
+    : charge
+      ? "What did they read?"
+      : someSides
+        ? "Check the measurements."
+        : "What did you ship?";
+  const hint = malformed
+    ? "Use a positive number in each field you fill in."
+    : charge
+      ? "Add the carrier’s weight, size or extra charge."
+      : someSides
+        ? "Enter all three carrier measurements or leave all three blank."
+        : "Enter the weight and all three outside measurements in inches.";
   showWords(prompt, hint, null);
   element("description").textContent = "";
   motion = null;
@@ -95,7 +106,7 @@ function incomplete(charge: Charge | null) {
   schedule();
 }
 
-function update(fresh: boolean, snap: boolean) {
+function update(reason: "edit" | "details" | "resize" | "example") {
   clearTimeout(debounce);
   debounce = 0;
   const data = inputs();
@@ -115,26 +126,31 @@ function update(fresh: boolean, snap: boolean) {
   const result = rule(charge);
   const words = verdictWords(charge, result);
   showWords(words.headline, words.why, words.copyLabel);
-  letter(charge, result, fresh);
+  letter(charge, result, reason === "edit" || reason === "example");
   const target = scene(charge, result, {
     width,
+    unit: data.unit,
+    readUnit: data.readUnit,
     height: innerHeight,
     formBottom: form.offsetTop + form.offsetHeight,
     ruleHeight: ruling.offsetHeight,
     ruleWidth: ruling.offsetWidth,
   });
   seat(target);
-  if (!motion || reduced.matches || snap) motion = new Motion(target);
-  else motion.change(target);
+  if (!motion || reduced.matches || reason === "resize") {
+    motion = new Motion(target);
+    if (!reduced.matches && reason === "example") motion.open();
+  } else motion.change(target);
   draw();
   schedule();
 }
 
 function load(name: string) {
-  const charge = cases[name as keyof typeof cases] ?? cases.copper;
+  const current = examples(today());
+  const charge = current[name as keyof typeof current] ?? current.copper;
   fill(charge, name === "mine");
   mark(name);
-  update(true, false);
+  update("example");
   if (scrollY) scrollTo(0, 0);
   if (name === "mine") field("weight").focus();
 }
@@ -151,10 +167,10 @@ form.addEventListener("input", () => {
   const data = inputs();
   dress(data, motion?.target.ownDensity ?? 0, motion?.target.readDensity ?? 0);
   clearTimeout(debounce);
-  debounce = window.setTimeout(() => update(true, false), 200);
+  debounce = window.setTimeout(() => update("edit"), 200);
 });
-element("route").addEventListener("change", () => update(false, false));
-element("evidence").addEventListener("change", () => update(false, false));
+element("route").addEventListener("change", () => update("details"));
+element("evidence").addEventListener("change", () => update("details"));
 body.addEventListener("input", grow);
 
 let offset = 0;
@@ -181,13 +197,14 @@ grab.addEventListener("pointermove", (event) => {
 grab.addEventListener("lostpointercapture", () => {
   if (!motion || motion.drag === null) return;
   motion.drag = null;
-  update(true, false);
+  update("edit");
 });
 
 async function copy(button: HTMLElement) {
-  if (debounce) update(true, false);
+  if (debounce) update("edit");
   if (!motion || button.hidden) return;
-  const label = button.textContent;
+  const original = motion.target;
+  const label = button.dataset.label!;
   let copied = true;
   try {
     await navigator.clipboard.writeText(body.value);
@@ -198,7 +215,9 @@ async function copy(button: HTMLElement) {
     if (copied) button.focus({ preventScroll: true });
     else body.scrollIntoView({ block: "center" });
   }
-  if (copied && !reduced.matches && motion) {
+  if (motion?.target !== original) return;
+  for (const control of copyButtons) control.textContent = label;
+  if (copied && !reduced.matches) {
     if (scrollY > 80) scrollTo({ top: 0, behavior: "smooth" });
     motion.knockBack();
   }
@@ -212,11 +231,11 @@ async function copy(button: HTMLElement) {
 }
 for (const button of copyButtons) button.onclick = () => copy(button);
 save.onclick = () => {
-  if (debounce) update(true, false);
+  if (debounce) update("edit");
   if (!motion) return;
   const charge = motion.target.charge;
   const result = rule(charge);
-  const canvas = picture(charge, result, verdictWords(charge, result), paint);
+  const canvas = picture(motion.target, result, verdictWords(charge, result), paint);
   draw();
   download(canvas, charge);
 };
@@ -227,11 +246,7 @@ const observer = new IntersectionObserver((entries) => {
 });
 observer.observe(hero);
 document.addEventListener("visibilitychange", schedule);
-window.addEventListener("resize", () => update(false, true));
-reduced.addEventListener("change", () => update(false, true));
+window.addEventListener("resize", () => update("resize"));
+reduced.addEventListener("change", () => update("resize"));
 const name = location.hash.slice(1);
-load(Object.hasOwn(cases, name) || name === "mine" ? name : "copper");
-function open() {
-  if (!reduced.matches) motion?.open();
-}
-open();
+load(Object.hasOwn(examples(today()), name) || name === "mine" ? name : "copper");

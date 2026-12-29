@@ -1,12 +1,12 @@
 import type { Charge, Ruling } from "../engine/types.ts";
-import { formatWeight } from "../engine/units.ts";
+
 import { boxes, Motion } from "../sea/motion.ts";
 import { canvasOf, type painter } from "../sea/paint.ts";
-import { ink, layerLabels, markers, projection, scene, sizeText } from "../sea/scene.ts";
+import { ink, layerLabels, markers, projection, type Scene, scene, sizeText } from "../sea/scene.ts";
 import { carrierNames, type Words } from "../words/verdict.ts";
 import { captions } from "./stage.ts";
 
-export function picture(charge: Charge, ruling: Ruling, words: Words, paint: ReturnType<typeof painter>) {
+export function picture({ charge, view }: Scene, ruling: Ruling, words: Words, paint: ReturnType<typeof painter>) {
   const width = 1600,
     height = 1200;
   const canvas = canvasOf(width, height);
@@ -24,6 +24,8 @@ export function picture(charge: Charge, ruling: Ruling, words: Words, paint: Ret
   const target = scene(charge, ruling, {
     width,
     height,
+    unit: view.unit,
+    readUnit: view.readUnit,
     formBottom: 180,
     ruleWidth: 860,
     ruleHeight: 150 + lines.length * 44,
@@ -34,15 +36,10 @@ export function picture(charge: Charge, ruling: Ruling, words: Words, paint: Ret
   context.drawImage(paint(motion, 1), 0, 0);
   context.fillStyle = ink[0]!;
   font(44, 600);
-  context.fillText(
-    `Shipped: ${formatWeight(charge.yours.oz)}, ${sizeText(charge.yours.sides)} in`,
-    margin,
-    98,
-    width - margin * 2,
-  );
+  context.fillText(`Shipped: ${target.ownWeight}, ${sizeText(charge.yours.sides)} in`, margin, 98, width - margin * 2);
   context.fillStyle = "#a3150d";
   const numbers = [
-    charge.theirs.oz === null ? null : formatWeight(charge.theirs.oz),
+    target.readWeight,
     charge.theirs.sides ? `${sizeText(charge.theirs.sides)} in` : null,
     charge.cents === null ? null : `$${(charge.cents / 100).toFixed(2)}`,
   ].filter(Boolean);

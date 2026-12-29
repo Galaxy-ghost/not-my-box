@@ -127,7 +127,7 @@ nav button[aria-pressed="true"] {
 }
 #say input::placeholder {
   color: currentColor;
-  opacity: 0.78;
+  opacity: 0.64;
   font-weight: 400;
 }
 #say input:hover,
@@ -381,10 +381,7 @@ nav button[aria-pressed="true"] {
   background: #bfd3d1;
 }
 #say input {
-  max-width: 4.5em;
-}
-#say input::placeholder {
-  opacity: 0.64;
+  max-width: min(4.5em, 22vw);
 }
 #rule h2 {
   text-wrap: balance;
@@ -392,10 +389,6 @@ nav button[aria-pressed="true"] {
 #rule.long h2 {
   font-size: clamp(48px, min(5.2vw, 8.1vh), 78px);
 }
-#rule .act:has(button:not([hidden])) {
-  display: flex;
-}
-#rule .act:has(button:only-child[hidden]),
 #rule .act:not(:has(button:not([hidden]))) {
   display: none;
 }
@@ -413,7 +406,7 @@ nav button[aria-pressed="true"] {
 }
 @media (pointer: coarse) {
   .cap .hint {
-    display: inline;
+    display: block;
   }
 }
 .lab,
@@ -587,7 +580,7 @@ blockquote footer {
   margin-bottom: 22px;
   font-variant-numeric: tabular-nums;
 }
-.empty {
+#hero.empty {
   background: linear-gradient(#c1d4d9, #ffe5c5 40%, #326a69 40.2%, #0c3336 80%);
 }
 .empty :is(#sea, #labs, #marks, #grab, .cap) {

@@ -7,8 +7,24 @@ import { boxes, Motion } from "../src/sea/motion.ts";
 import { layers, projection, scene, volume } from "../src/sea/scene.ts";
 
 const cases = examples("2026-12-29");
-const desktop = { width: 1440, height: 900, formBottom: 165, ruleWidth: 700, ruleHeight: 260 };
-const phone = { width: 390, height: 844, formBottom: 196, ruleWidth: 350, ruleHeight: 240 };
+const desktop = {
+  unit: "oz" as const,
+  readUnit: "lb" as const,
+  width: 1440,
+  height: 900,
+  formBottom: 165,
+  ruleWidth: 700,
+  ruleHeight: 260,
+};
+const phone = {
+  unit: "oz" as const,
+  readUnit: "lb" as const,
+  width: 390,
+  height: 844,
+  formBottom: 196,
+  ruleWidth: 350,
+  ruleHeight: 240,
+};
 
 for (const [index, layer] of layers.entries()) {
   if (!index) continue;

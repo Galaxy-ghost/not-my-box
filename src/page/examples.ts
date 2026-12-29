@@ -3,7 +3,7 @@ import type { Charge } from "../engine/types.ts";
 export function examples(today: string) {
   const common = {
     shipped: null,
-    noticed: today,
+    noticed: "2026-12-29",
     today,
     evidence: [],
     service: null,

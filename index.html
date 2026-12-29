@@ -43,6 +43,13 @@
       <h2 id="sendTitle">What to send</h2>
       <p id="next"></p>
       <div id="draft">
+        <div id="identifiers">
+          <label>Tracking number<input id="tracking" autocomplete="off" spellcheck="false"></label>
+          <label id="adjustmentField">Adjustment ID<input id="adjustment" autocomplete="off" spellcheck="false" aria-describedby="idHint">
+            <small id="idHint">At the top of the adjustment notice.</small>
+          </label>
+        </div>
+        <div id="rewritten" role="status" hidden>The numbers changed, so the letter was written again. <button type="button" class="txt" id="restore">Bring back my text</button></div>
         <textarea id="body" spellcheck="false" autocomplete="off" aria-labelledby="sendTitle"></textarea>
         <fieldset id="evidence"><legend>I can provide</legend>
           <label><input type="checkbox" value="receipt"> A receipt</label>
@@ -57,7 +64,8 @@
       <h2>Where to send it</h2>
       <form id="route" autocomplete="off">I bought the label from
         <select id="source" aria-label="Where you bought the label"><option value="ebay">eBay</option><option value="etsy">Etsy</option><option value="pirateship">Pirate Ship</option><option value="shopify">Shopify Shipping</option><option value="shippo">Shippo</option><option value="carrier">the carrier</option></select><span id="serviceChoice">, for
-        <select id="service" aria-label="USPS service"><option value="">a service I don't remember</option><option value="ground-advantage">Ground Advantage</option><option value="priority">Priority Mail</option></select></span>, and was told on
+        <select id="service" aria-label="USPS service"><option value="">a service I don't remember</option><option value="ground-advantage">Ground Advantage</option><option value="priority">Priority Mail</option></select></span>, shipped it on
+        <input type="date" id="shipped" aria-label="Date you shipped it">, and was told on
         <input type="date" id="noticed" aria-label="Date you were told">.
       </form>
       <div id="destination"></div>

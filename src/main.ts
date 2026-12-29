@@ -26,6 +26,7 @@ let slow = 0;
 let frame = 0;
 let visible = true;
 let debounce = 0;
+let example = false;
 let feedbackTimer = 0;
 
 await document.fonts.load('800 40px "Parcel Sans"').catch(() => []);
@@ -99,6 +100,7 @@ function incomplete(charge: Charge | null) {
 }
 
 function update(reason: "edit" | "details" | "resize" | "example") {
+  if (debounce && reason !== "example") reason = "edit";
   clearTimeout(debounce);
   debounce = 0;
   const data = inputs();
@@ -141,6 +143,7 @@ function load(name: string) {
   const current = examples(today());
   const charge = current[name as keyof typeof current] ?? current.copper;
   fill(charge, name === "mine");
+  example = name !== "mine";
   mark(name);
   update("example");
   if (scrollY) scrollTo(0, 0);
@@ -153,16 +156,29 @@ for (const button of buttons)
     history.replaceState(null, "", `#${name}`);
     load(name);
   };
+function personalize(changed: EventTarget | null) {
+  if (!example) return;
+  example = false;
+  mark("");
+  for (const date of [field("shipped"), field("noticed")]) {
+    if (changed !== date) date.value = "";
+  }
+}
+
 keyboard();
 form.addEventListener("input", () => {
-  mark("");
+  personalize(null);
   const data = inputs();
   dress(data, motion?.target.ownDensity ?? 0, motion?.target.readDensity ?? 0);
   clearTimeout(debounce);
   debounce = window.setTimeout(() => update("edit"), 200);
 });
-element("route").addEventListener("change", () => update("details"));
-element("evidence").addEventListener("change", () => update("details"));
+for (const id of ["route", "evidence", "identifiers"]) {
+  element(id).addEventListener("input", (event) => {
+    personalize(event.target);
+    update("details");
+  });
+}
 body.addEventListener("input", grow);
 
 let offset = 0;
@@ -179,7 +195,7 @@ grab.addEventListener("pointermove", (event) => {
   motion.drag = clamp(event.pageY + offset, pose.tops[1]! + 0.02 * height, target.hero - 8);
   const oz = weightAt(motion.drag, height, pose.tops, target.yours);
   field("readWeight").value = String(Math.max(0.01, Number(inUnit(oz, inputs().readUnit).toFixed(2))));
-  mark("");
+  personalize(null);
   dress(inputs(), target.ownDensity, density(oz, target.yours));
   if (reduced.matches) {
     pose.bottom = motion.drag;

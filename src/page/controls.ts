@@ -20,7 +20,7 @@ export function fill(charge: Charge, empty: boolean) {
     field(id).value = values.readSize[index]!;
   });
   if (empty) for (const control of fields) if (control instanceof HTMLInputElement) control.value = "";
-  setDetails(charge);
+  setDetails(empty ? { ...charge, shipped: null, noticed: null } : charge);
 }
 
 const value = (id: string) => field(id).value;

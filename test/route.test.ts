@@ -14,3 +14,15 @@ test("Shopify has no confirmed deadline or destination", () => {
   assert.equal(result.deadline, null);
   assert.match(result.unknown!, /could not confirm.*where to send it.*deadline/);
 });
+
+test("examples retain the original notice date even next year", () => {
+  const later = examples("2027-05-01").fifty;
+  assert.equal(later.noticed, "2026-12-29");
+  assert.equal(routeWords(later).deadline, "2027-02-27");
+});
+
+test("shipping date alone never starts the dispute deadline", () => {
+  const result = routeWords({ ...charge, shipped: "2026-12-20", noticed: null });
+  assert.equal(result.due, null);
+  assert.equal(result.deadline, null);
+});

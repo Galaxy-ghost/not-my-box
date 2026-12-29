@@ -1,4 +1,4 @@
-import { disputeText, evidenceSentence } from "../engine/dispute.ts";
+import { disputeRoute, disputeText, evidenceSentence } from "../engine/dispute.ts";
 import data from "../engine/rules.json" with { type: "json" };
 import { ruleAt, ruleDate } from "../engine/rules.ts";
 import type { Charge, Evidence, Ruling } from "../engine/types.ts";
@@ -14,7 +14,7 @@ const evidence = document.querySelectorAll<HTMLInputElement>("#evidence input");
 export function details(today: string) {
   return {
     today,
-    shipped: null,
+    shipped: field("shipped").value || null,
     noticed: field("noticed").value || null,
     service: (field("service").value || null) as Charge["service"],
     source: field("source").value as Charge["source"],
@@ -23,6 +23,9 @@ export function details(today: string) {
 }
 
 export function setDetails(charge: Charge) {
+  field("tracking").value = "";
+  field("adjustment").value = "";
+  field("shipped").value = charge.shipped ?? "";
   field("noticed").value = charge.noticed ?? "";
   field("service").value = charge.service ?? "";
   field("source").value = charge.source;
@@ -59,6 +62,18 @@ function destination(charge: Charge) {
     if (due) line.append(" ", due);
     output.append(line);
   } else if (due) output.append(paragraph(due));
+  const route = disputeRoute(charge);
+  if (!charge.noticed) output.append(paragraph("Enter the day you were told to see the last day to send this."));
+  if (route?.email) {
+    const contact = paragraph("Email ");
+    contact.append(link(route.email, `mailto:${route.email}`), ".");
+    output.append(contact);
+  }
+  if (route?.phone) {
+    const contact = paragraph("Call ");
+    contact.append(link(route.phone, `tel:${route.phone.replace(/[^+0-9]/g, "")}`), ".");
+    output.append(contact);
+  }
   if (fields) {
     output.append(paragraph("Have these ready."));
     const list = document.createElement("ul");
@@ -69,7 +84,7 @@ function destination(charge: Charge) {
     }
     output.append(list);
   }
-  if (unknown) output.append(paragraph(unknown));
+  if (unknown && (!route?.deadline || !fields || !handler || !url)) output.append(paragraph(unknown));
 }
 
 function sources(charge: Charge, ruling: Ruling) {
@@ -117,23 +132,49 @@ export function strata(last: number) {
   }
 }
 
-let previousEvidence = "";
-let generated = "";
+let previous: { template: string; generated: string; ids: string; evidence: string } | null = null;
+const rewritten = element("rewritten");
+
+function writeDraft(template: string, charge: Charge, fresh: boolean) {
+  const usps = charge.carrier === "usps";
+  element("adjustmentField").hidden = !usps;
+  const tracking = field("tracking").value.trim() || "[tracking number]";
+  const adjustment = field("adjustment").value.trim() || "[USPS Revenue Assurance ID]";
+  const ids = usps ? `${tracking}, ${adjustment}` : tracking;
+  const text = template.replace(/\[tracking number\](?:, \[USPS Revenue Assurance ID\])?/, () => ids);
+  const evidence = evidenceSentence(charge.evidence);
+  const generated = evidence ? `${text} ${evidence}` : text;
+  if (!previous || body.value === previous.generated) {
+    body.value = generated;
+  } else if (fresh || previous.template !== template) {
+    const saved = body.value;
+    rewritten.hidden = false;
+    element("restore").onclick = () => {
+      body.value = saved;
+      rewritten.hidden = true;
+      grow();
+      body.focus();
+    };
+    body.value = generated;
+  } else {
+    if (previous.ids !== ids) body.value = body.value.replace(`for ${previous.ids}.`, () => `for ${ids}.`);
+    if (previous.evidence !== evidence) {
+      if (previous.evidence && body.value.includes(previous.evidence))
+        body.value = body.value.replace(previous.evidence, evidence).trim();
+      else if (evidence) body.value = `${body.value.trim()} ${evidence}`;
+    }
+  }
+  previous = { template, generated, ids, evidence };
+  grow();
+}
+
 export function letter(charge: Charge, ruling: Ruling, fresh: boolean) {
-  const text = disputeText(charge, ruling);
+  const text = disputeText({ ...charge, evidence: [] }, ruling);
   element("sendTitle").textContent = text ? "What to send" : "What to enter next time";
   element("draft").hidden = !text;
   element("next").hidden = !!text;
   if (text) {
-    const sentence = evidenceSentence(charge.evidence);
-    const draft = sentence && !text.includes(sentence) ? `${text} ${sentence}` : text;
-    if (fresh || body.value === generated) body.value = draft;
-    else if (previousEvidence && body.value.includes(previousEvidence))
-      body.value = body.value.replace(previousEvidence, sentence).trim();
-    else if (sentence && sentence !== previousEvidence) body.value = `${body.value.trim()} ${sentence}`;
-    previousEvidence = sentence;
-    generated = draft;
-    grow();
+    writeDraft(text, charge, fresh);
   } else {
     const size = ruling.findings.find((finding) => finding.id === "outer-size")?.read ?? charge.yours.sides;
     const weight = charge.theirs.oz;

@@ -1,4 +1,5 @@
 import { ouncesPerPound } from "../engine/units.ts";
+import material from "./material.glsl?raw";
 import { boxes, type Motion, samples } from "./motion.ts";
 import { bands, layers, sizeText } from "./scene.ts";
 import water from "./water.glsl?raw";
@@ -53,7 +54,7 @@ function printLines({ countedOz, target }: Motion) {
   return [own, read];
 }
 
-function printFace(canvas: HTMLCanvasElement, aspect: number, big: string, small: string) {
+export function printFace(canvas: HTMLCanvasElement, aspect: number, big: string, small: string) {
   const context = canvas.getContext("2d")!;
   const height = canvas.height;
   const width = height * aspect;
@@ -100,7 +101,7 @@ function floats({ pose, target }: Motion) {
   };
 }
 
-const vertex = `#version 300 es
+export const vertex = `#version 300 es
 void main(){
   vec2 corner=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
   gl_Position=vec4(corner*2.-1.,0.,1.);
@@ -110,7 +111,7 @@ in vec4 drop;
 out vec3 color;
 uniform vec2 resolution;
 uniform float scale;
-uniform vec3 colors[10];
+uniform vec3 colors[11];
 void main(){
   gl_Position=vec4(drop.x/resolution.x*2.-1.,1.-drop.y/resolution.y*2.,0.,1.);
   gl_PointSize=drop.z*2.*scale;
@@ -130,7 +131,7 @@ void main(){
   outputColor=vec4(pow(shaded,vec3(.4545)),smoothstep(1.,.7,radius));
 }`;
 
-function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
+export function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
   const program = gl.createProgram();
   for (const [type, source] of [
     [gl.VERTEX_SHADER, vertex],
@@ -153,7 +154,7 @@ function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
   return { program, uniform };
 }
 
-function splashes(gl: WebGL2RenderingContext) {
+export function splashes(gl: WebGL2RenderingContext) {
   const { program, uniform } = compile(gl, dropVertex, dropFragment);
   const buffer = gl.createBuffer();
   const location = gl.getAttribLocation(program, "drop");
@@ -162,29 +163,28 @@ function splashes(gl: WebGL2RenderingContext) {
     uniform("colors"),
     [
       0.5, 0.6, 0.6, 0.1, 0.42, 0.4, 0.95, 0.48, 0.04, 0.36, 0.27, 0.23, 0.7, 0.88, 0.95, 0.14, 0.16, 0.18, 0.85, 0.28,
-      0.13, 0.12, 0.13, 0.15, 0.95, 0.56, 0.09, 0.05, 0.07, 0.12,
+      0.13, 0.12, 0.13, 0.15, 0.95, 0.56, 0.09, 0.05, 0.07, 0.12, 0.55, 0.02, 0.012,
     ],
   );
-  return ({ drops, target }: Motion, pixels: number) => {
-    if (!drops.length) return;
+  return (values: Float32Array, width: number, height: number, pixels: number) => {
+    if (!values.length) return;
     gl.useProgram(program);
-    const values = new Float32Array(drops.flatMap((drop) => [drop.x, drop.y, drop.radius, drop.layer]));
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, values, gl.STREAM_DRAW);
     gl.enableVertexAttribArray(location);
     gl.vertexAttribPointer(location, 4, gl.FLOAT, false, 0, 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniform2f(uniform("resolution"), target.view.width, target.hero);
+    gl.uniform2f(uniform("resolution"), width, height);
     gl.uniform1f(uniform("scale"), pixels);
-    gl.drawArrays(gl.POINTS, 0, drops.length);
+    gl.drawArrays(gl.POINTS, 0, values.length / 4);
     gl.disableVertexAttribArray(location);
     gl.disable(gl.BLEND);
   };
 }
 
 function webgl(gl: WebGL2RenderingContext) {
-  const { program, uniform } = compile(gl, vertex, water);
+  const { program, uniform } = compile(gl, vertex, material + water);
   const splash = splashes(gl);
   gl.useProgram(program);
   const anisotropic = gl.getExtension("EXT_texture_filter_anisotropic");
@@ -274,9 +274,10 @@ function webgl(gl: WebGL2RenderingContext) {
     gl.uniform2f(uniform("uText"), target.ruleTop, target.ruleTop + ruleHeight);
     gl.uniform1i(uniform("uRulingLayer"), target.tall);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    splash(motion, pixels);
+    if (motion.drops.length)
+      splash(new Float32Array(motion.drops.flatMap((d) => [d.x, d.y, d.radius, d.layer])), width, height, pixels);
   }
-  return { frame, band };
+  return { gl, frame, band, splash };
 }
 
 function flat(canvas: HTMLCanvasElement) {
@@ -385,5 +386,12 @@ export function painter(canvas: HTMLCanvasElement) {
     renderer.band(index, image, pixels, textRight);
     return true;
   }
-  return { draw, band };
+  return {
+    draw,
+    band,
+    canvas,
+    get renderer() {
+      return renderer;
+    },
+  };
 }

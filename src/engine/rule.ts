@@ -36,12 +36,16 @@ function decide({ yours, theirs }: Charge, findings: Finding[]): Pick<Ruling, "v
   return { verdict, fair: null };
 }
 
-export function rule(input: Charge): Ruling {
-  const charge = {
-    ...input,
-    yours: { ...input.yours, sides: sorted(input.yours.sides) },
-    theirs: { ...input.theirs, sides: input.theirs.sides && sorted(input.theirs.sides) },
+export function sortCharge(charge: Charge): Charge {
+  return {
+    ...charge,
+    yours: { ...charge.yours, sides: sorted(charge.yours.sides) },
+    theirs: { ...charge.theirs, sides: charge.theirs.sides && sorted(charge.theirs.sides) },
   };
+}
+
+export function rule(input: Charge): Ruling {
+  const charge = sortCharge(input);
   const { findings, gcm3, notChecked } = checkCharge(charge);
   const decision = decide(charge, findings);
   const preferred = decision.verdict === "dispute" ? "yours" : "theirs";

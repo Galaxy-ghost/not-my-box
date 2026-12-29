@@ -39,7 +39,8 @@ function overLimit(charge: Charge, read: Read): Finding | null {
     if (typeof maximum !== "number") continue;
     const limit = kind === "weight" ? maximum * lb : maximum;
     if (value > limit)
-      return { id: "over-limit", side: "yours", strength: "proof", rules: [path], kind, read: value, limit };
+      // Strong, not proof: a parcel over the limit can be found in the network and charged for it.
+      return { id: "over-limit", side: "yours", strength: "strong", rules: [path], kind, read: value, limit };
   }
   return null;
 }

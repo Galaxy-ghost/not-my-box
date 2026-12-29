@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { rule } from "../src/engine/rule.ts";
+import { readTable, type TableContext } from "../src/engine/table.ts";
+
+const context: TableContext = { carrier: "usps", source: "ebay", today: "2026-12-29" };
+
+test("an eBay sheet keeps tracking numbers as text and gives the engine enough for a dispute", () => {
+  const table = readTable(
+    [
+      "\uFEFFCarrier Adjustments, Date",
+      "",
+      "Order number,Tracking number,Entered weight,Actual weight,Entered dimensions,Actual dimensions,Adjustment",
+      '"Blue, ""large""',
+      'set",1ZBOX0000000000001,3 lb,60 lb,14 × 10 × 6 in,,$27.00',
+      'A2,00001234567890123456,2 lb 3 oz,,12x10x6,11x8x6,"1,204.50"',
+    ].join("\r\n"),
+    context,
+  );
+  assert.deepEqual(table.ignored, ["Order number"]);
+  assert.equal(table.columns["theirs.dimensions"], "Actual dimensions");
+  assert.deepEqual(table.refused, []);
+  assert.equal(table.rows.length, 2);
+  const [first, second] = table.rows;
+  assert.ok(first && second);
+  assert.deepEqual(first, {
+    line: 4,
+    tracking: "1ZBOX0000000000001",
+    charge: {
+      ...context,
+      carrier: "ups",
+      service: null,
+      yours: { oz: 48, sides: [14, 10, 6], shape: "box" },
+      theirs: { oz: 960, sides: null },
+      cents: 2700,
+      shipped: null,
+      noticed: context.today,
+      evidence: [],
+    },
+  });
+  assert.equal(rule(first.charge).verdict, "dispute");
+  assert.equal(second.line, 6);
+  assert.equal(second.tracking, "00001234567890123456");
+  assert.equal(second.charge.carrier, "usps");
+  assert.equal(second.charge.yours.oz, 35);
+  assert.deepEqual(second.charge.theirs, { oz: null, sides: [11, 8, 6] });
+  assert.equal(second.charge.cents, 120450);
+});
+
+test("Pirate Ship aliases accept split sides, header units and explicit units in the same column", () => {
+  const table = readTable(
+    [
+      "Carrier Adjustments",
+      "Tracking #\tEntered Weight (oz)\tOld Dimensions (cm)\tActual/New/Measured Weight (lb)\tMeasured Length\tMeasured Width (cm)\tMeasured Height\tCarrier\tService",
+      "1ZBOX0000000000002\t35\t25.4x12.7x5.08\t2.5\t12\t25.4\t6\tUSPS\tUSPS Ground Advantage",
+      "000012340012\t900 g\t12x10x6 in\t35 oz\t\t\t\tFedEx\tPriority",
+    ].join("\n"),
+    { ...context, source: "pirateship" },
+  );
+  assert.deepEqual(table.refused, []);
+  assert.deepEqual(table.ignored, []);
+  const [first, second] = table.rows.map((row) => row.charge);
+  assert.ok(first && second);
+  assert.equal(first.source, "pirateship");
+  assert.equal(first.carrier, "usps");
+  assert.equal(first.service, "ground-advantage");
+  assert.equal(first.yours.oz, 35);
+  assert.deepEqual(first.yours.sides.map(Math.round), [10, 5, 2]);
+  assert.equal(first.theirs.oz, 40);
+  assert.deepEqual(first.theirs.sides?.map(Math.round), [12, 10, 6]);
+  assert.equal(second.carrier, "fedex");
+  assert.equal(second.service, null);
+  assert.equal(second.yours.oz.toFixed(3), "31.747");
+  assert.deepEqual(second.yours.sides, [12, 10, 6]);
+  assert.deepEqual(second.theirs, { oz: 35, sides: null });
+});
+
+test("US dates, leap years and impossible dates in a semicolon export", () => {
+  const { rows } = readTable(
+    [
+      "Declared weight;Shipped length;My Width;Original Height;Carrier Dimensions;Ship date;Adjustment Date;Service",
+      "2.5 lb;4;3;2;30x25x15 cm;2/29/24;03/04/2026;Priority Mail",
+      "35 oz;4;3;2;4x3x2;02/29/2025;2026-04-31;",
+      "35 oz;4;3;2;4x3x2;2026-12-15;12/18/26;",
+    ].join("\n"),
+    context,
+  );
+  assert.deepEqual(
+    rows.map(({ charge }) => [charge.shipped, charge.noticed]),
+    [
+      ["2024-02-29", "2026-03-04"],
+      [null, context.today],
+      ["2026-12-15", "2026-12-18"],
+    ],
+  );
+  assert.equal(rows[0]!.charge.service, "priority");
+  assert.equal(rows[0]!.charge.yours.oz, 40);
+  assert.deepEqual(rows[0]!.charge.yours.sides, [4, 3, 2]);
+  assert.deepEqual(
+    rows[0]!.charge.theirs.sides?.map((side) => side.toFixed(2)),
+    ["11.81", "9.84", "5.91"],
+  );
+});
+
+test("each incomplete record has a reason, a physical line number and the pasted text", () => {
+  const long = `  4 oz,8x6x3,${"1".repeat(50_000)} lb`;
+  const { rows, refused } = readTable(
+    [
+      "Old Weight,Entered Dimensions,Corrected Weight,Actual Dimensions",
+      "2.5,12x10x6,4 lb",
+      "",
+      "3 lb,12x10x6,2.5,12x10x6",
+      ",12x10x6,4 lb",
+      long,
+      "3 lb,0x10x6,4 lb",
+      "3 lb,12x10x6,,",
+      "3 lb,12x10x6,4 lb",
+      '3 lb,12x10x6,"4 lb',
+    ].join("\r\n"),
+    context,
+  );
+  assert.deepEqual(
+    rows.map((row) => row.line),
+    [9],
+  );
+  assert.deepEqual(
+    refused.map((row) => row.line),
+    [2, 4, 5, 6, 7, 8, 10],
+  );
+  assert.match(refused[0]!.reason, /weight.*unit/);
+  assert.match(refused[1]!.reason, /carrier.*weight.*unit/);
+  assert.match(refused[2]!.reason, /weight/);
+  assert.equal(refused[3]!.text, long.slice(0, 120));
+  assert.match(refused[4]!.reason, /dimensions/);
+  assert.match(refused[5]!.reason, /carrier/);
+  assert.match(refused[6]!.reason, /quote/);
+});
+
+test("parenthesized and negative amounts and explicit credits are refunds", () => {
+  const { rows, refused } = readTable(
+    [
+      "Old/Entered/Original Weight (oz),Original size,Billed weight (lbs),Adjustment amount,Type",
+      "12,8x6x4,2,(27.00),",
+      "12,8x6x4,2,-27,",
+      "12,8x6x4,2,$27,Credit",
+      "12,8x6x4,2,$0.29,Debit",
+    ].join("\n"),
+    context,
+  );
+  assert.deepEqual(
+    refused.map((row) => row.reason),
+    Array(3).fill("This one is a refund."),
+  );
+  assert.equal(rows[0]!.charge.cents, 29);
+});
+
+test("a transaction report with no measurements yields refusals, not invented readings", () => {
+  const table = readTable("Order number,Amount\n101,$8\n102,$9", context);
+  assert.equal(table.rows.length, 0);
+  assert.deepEqual(
+    table.refused.map((r) => r.line),
+    [2, 3],
+  );
+  assert.deepEqual(readTable("\uFEFF\r\n   ", context), { rows: [], refused: [], columns: {}, ignored: [] });
+});
+
+test("a full export keeps each of 5,000 parcels in order", () => {
+  const header = "Tracking Number,Entered Weight (oz),Entered Dimensions,Actual Weight (lb),Adjustment";
+  const lines = Array.from({ length: 5000 }, (_, i) => `1ZSAMPLE${i},35,12x10x6,5,$27.00`);
+  const table = readTable([header, ...lines].join("\n"), context);
+  assert.equal(table.rows.length, 5000);
+  assert.equal(table.refused.length, 0);
+  assert.equal(table.rows.at(-1)?.tracking, "1ZSAMPLE4999");
+});

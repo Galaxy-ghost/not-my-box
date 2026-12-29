@@ -23,7 +23,7 @@ export function shipped({ rows, floating }: Month) {
   };
 }
 
-export function billed({ rows, disputes, questions, missing }: Month, raised: Shipment[]) {
+export function billed({ rows, disputes, questions, fair, missing }: Month, raised: Shipment[]) {
   const n = number.format(rows.length),
     charged = total(rows),
     contested = total(raised);
@@ -38,6 +38,7 @@ export function billed({ rows, disputes, questions, missing }: Month, raised: Sh
     lines.push(
       `${number.format(questions)}${disputes.length ? " more" : ""} ${questions === 1 ? "needs" : "need"} a question first.`,
     );
+  if (fair) lines.push(`${number.format(fair)} ${fair === 1 ? "looks" : "look"} right.`);
   if (missing) lines.push(`${rowsWord(missing)} ${missing === 1 ? "has" : "have"} no amount.`);
   return { headline, summary: lines.join(" ") };
 }

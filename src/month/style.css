@@ -567,6 +567,20 @@
     padding-top: 140px;
   }
 }
+@media (min-width: 760px) and (max-height: 920px) {
+  #words h2 {
+    font-size: clamp(46px, min(5.2vw, 8.8vh), 78px);
+  }
+  #words p {
+    margin-top: 8px;
+    font-size: 18px;
+  }
+  #words .act {
+    display: inline-flex;
+    margin: 10px 22px 0 0;
+    vertical-align: top;
+  }
+}
 @media (max-width: 370px) {
   #month nav {
     gap: 10px;

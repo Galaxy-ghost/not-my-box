@@ -27,6 +27,12 @@ export const weightOf = (value: number, sides: Sides) => (value * volume(sides))
 export const sizeText = (sides: Sides) => sides.join(" × ");
 export const densityText = (value: number) => `${value < 0.005 ? "<0.01" : value.toFixed(2)} g/cm³`;
 
+// A laptop window is often 730 to 810 pixels high. The layers close up so the sunk box stays on the first screen.
+export function spacing(height: number) {
+  const lack = clamp((970 - height) / 230, 0, 1);
+  return (roomy: number, close: number) => roomy + (close - roomy) * lack;
+}
+
 export function layerOf(value: number) {
   const index = materials.findIndex((material) => material.gcm3 > value);
   return index === -1 ? layers.length : index + 1;
@@ -92,6 +98,7 @@ function weightText(oz: number, unit: "oz" | "lb") {
 export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
   const { width, height, formBottom, ruleHeight, ruleWidth } = view;
   const wide = width >= 760;
+  const space = spacing(height);
   const margin = marginFor(width);
   const mode = illustration(charge, ruling);
   const yours = charge.yours.sides;
@@ -115,7 +122,7 @@ export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
     theirs[1] * Math.sin(turnedAngle) +
     (theirs[1] * Math.cos(turnedAngle) - theirs[2] * Math.sin(turnedAngle) + theirs[0] * 0.24) * projection;
   let scale = Math.min(
-    (width * (sinking ? (wide ? Math.min(0.18, (height * 0.31) / width) : 0.37) : wide ? 0.235 : 0.37)) /
+    (width * (sinking ? (wide ? Math.min(0.18, (height * space(0.31, 0.27)) / width) : 0.37) : wide ? 0.235 : 0.37)) /
       (widest + deepestSide * 0.22),
     (sinking ? 150 : height * 0.31) / (tallest + deepestSide * projection),
   );
@@ -154,11 +161,11 @@ export function scene(charge: Charge, ruling: Ruling, view: Viewport) {
     const clearance = beside
       ? band + 4
       : Math.max(band, boxHeight - submerged + deepestSide * scale * projection + cap + 18);
-    const titleGap = wide ? 37 : 35;
+    const titleGap = wide ? space(37, 31) : 35;
     let room = titleGap + ruleHeight + clearance;
-    let bottom = Math.max(wide ? 90 : 72, submerged + 34);
-    let water = wide ? 62 : 50;
-    let thin = wide ? 39 : 32;
+    let bottom = wide ? Math.max(space(90, 44), submerged + space(34, 6)) : Math.max(72, submerged + 34);
+    let water = wide ? space(62, 38) : 50;
+    let thin = wide ? space(39, 27) : 32;
     const excess = Math.max(0, height - tops[1]! - room - (tall > 1 ? water + (tall - 2) * thin : 0) - bottom);
     if (tall === 1) room += excess;
     else {

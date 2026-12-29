@@ -2,7 +2,7 @@ import { disputeText } from "../engine/dispute.ts";
 import { rule, sortCharge } from "../engine/rule.ts";
 import { readTable, type TableContext } from "../engine/table.ts";
 import { mix } from "../sea/motion.ts";
-import { clamp, density, layerOf, layers, projection, rest } from "../sea/scene.ts";
+import { clamp, density, layerOf, layers, projection, rest, spacing } from "../sea/scene.ts";
 import { firstReason, verdictWords } from "../words/verdict.ts";
 
 export const seaLimit = 400;
@@ -39,6 +39,7 @@ export function readMonth(text: string, context: TableContext) {
     visible,
     disputes: ranked.filter((r) => r.verdict === "dispute"),
     questions: rows.filter((r) => r.verdict === "ask" || r.verdict === "different-question").length,
+    fair: rows.filter((r) => r.verdict === "pay").length,
     missing: rows.filter((r) => r.charge.cents === null).length,
     floating: rows.filter((r) => layerOf(r.shippedDensity) === 1).length,
   };
@@ -190,7 +191,8 @@ function flags(boxes: Berth[], view: View, sky: number, water: number, wide: boo
 
 export function layoutMonth(rows: Shipment[], view: View) {
   const { width, height, margin, words } = view,
-    wide = width >= 760;
+    wide = width >= 760,
+    space = spacing(height);
   const boxes: Berth[] = rows.map((row, index) => ({
     row,
     index,
@@ -207,16 +209,16 @@ export function layoutMonth(rows: Shipment[], view: View) {
   );
   const tops = layers.map(() => 0),
     depths = layers.map(() => (wide ? 58 : 50));
-  const thin = wide ? 42 : 33,
-    water = wide ? 62 : 48,
-    top = wide ? 36 : 32,
+  const thin = wide ? space(42, 28) : 33,
+    water = wide ? space(62, 44) : 48,
+    top = wide ? space(36, 31) : 32,
     extraBands = last - copper;
-  const floor = wide ? 54 : 44,
+  const floor = wide ? space(54, 34) : 44,
     extra = wide ? 29 : 26;
   const line = wide
-    ? Math.max(296, height * 0.345, view.skyBottom + 220)
+    ? Math.max(space(296, 236), height * 0.345, view.skyBottom + space(220, 180))
     : Math.max(view.skyBottom + 196, height * 0.335);
-  const band = top + words.height + (wide ? 30 : 24);
+  const band = top + words.height + (wide ? space(30, 22) : 24);
   const spare = Math.max(0, height - line - water - 3 * thin - band - extraBands * extra - floor);
   const sky = wide ? Math.min(158, line * 0.48) : 100;
   tops[1] = line + spare * 0.16;

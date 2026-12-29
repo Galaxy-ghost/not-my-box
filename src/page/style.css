@@ -318,6 +318,25 @@ nav button[aria-pressed="true"] {
   overflow: hidden;
   clip-path: inset(50%);
 }
+@media (min-width: 760px) and (max-height: 920px) {
+  #rule {
+    width: min(max(700px, 57vw), calc(100% - 2 * var(--m)));
+  }
+  #rule h2 {
+    font-size: clamp(46px, min(5.4vw, 9vh), 80px);
+  }
+  #rule p {
+    margin-top: 10px;
+    font-size: 18px;
+  }
+  .act {
+    margin-top: 12px;
+  }
+  .tape {
+    font-size: 18px;
+    padding: 11px 28px;
+  }
+}
 @media (max-width: 759px) {
   header {
     padding-top: 12px;

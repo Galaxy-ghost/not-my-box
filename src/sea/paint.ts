@@ -182,7 +182,7 @@ function webgl(gl: WebGL2RenderingContext) {
   gl.useProgram(program);
   const anisotropic = gl.getExtension("EXT_texture_filter_anisotropic");
   const texture = gl.TEXTURE_2D;
-  for (const [slot, name] of ["uWave", "uP0", "uP1", "uStick"].entries()) {
+  for (const [slot, name] of ["uWave", "uOwnPrint", "uReadPrint", "uStick"].entries()) {
     gl.activeTexture(gl.TEXTURE0 + slot);
     gl.bindTexture(texture, gl.createTexture());
     gl.texParameteri(texture, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -224,35 +224,35 @@ function webgl(gl: WebGL2RenderingContext) {
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.texImage2D(texture, 0, gl.R16F, samples, layers.length, 0, gl.RED, gl.FLOAT, waves);
-    gl.uniform2f(uniform("uRes"), width, height);
-    gl.uniform1f(uniform("uPx"), pixels);
-    gl.uniform1f(uniform("uT"), clock || 4);
+    gl.uniform2f(uniform("uViewport"), width, height);
+    gl.uniform1f(uniform("uPixelRatio"), pixels);
+    gl.uniform1f(uniform("uTime"), clock || 4);
     gl.uniform1f(uniform("uSky"), pose.sky);
-    gl.uniform1fv(uniform("uY"), pose.tops);
-    gl.uniform1fv(uniform("uD"), pose.depths);
+    gl.uniform1fv(uniform("uLayerTop"), pose.tops);
+    gl.uniform1fv(uniform("uSurfaceDepth"), pose.depths);
     gl.uniform3fv(
-      uniform("uC"),
+      uniform("uCenter"),
       parcels.flatMap((box) => box.center),
     );
     gl.uniform3fv(
-      uniform("uH"),
+      uniform("uHalfSize"),
       parcels.flatMap((box) => box.half),
     );
     gl.uniformMatrix3fv(
-      uniform("uR"),
+      uniform("uRotation"),
       false,
       parcels.flatMap((box) => box.matrix),
     );
-    gl.uniform1fv(uniform("uIn"), [pose.scale, pose.scale]);
+    gl.uniform1fv(uniform("uPixelsPerInch"), [pose.scale, pose.scale]);
     gl.uniform1f(uniform("uShell"), pose.shell);
     gl.uniform1f(uniform("uSticker"), pose.sticker);
     const rope = floats(motion);
     gl.uniform4f(uniform("uRope"), target.margin, rope.pitch, rope.count, rope.limit);
     gl.uniform1f(uniform("uRopeGap"), rope.gap);
     gl.uniform1f(uniform("uSun"), width * (target.wide ? 0.4 : 0.5));
-    gl.uniform1f(uniform("uCalm"), target.margin + ruleWidth);
+    gl.uniform1f(uniform("uTextRight"), target.margin + ruleWidth);
     gl.uniform2f(uniform("uText"), target.ruleTop, target.ruleTop + ruleHeight);
-    gl.uniform1i(uniform("uTall"), target.tall);
+    gl.uniform1i(uniform("uRulingLayer"), target.tall);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     splash(motion, pixels);
   };

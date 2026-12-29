@@ -38,7 +38,7 @@ export type RulePath = Paths<typeof data>;
 export type RuleValue<P extends RulePath> = Value<typeof data, P>;
 
 export function ruleDate(charge: Charge) {
-  return charge.shipped ?? charge.noticed;
+  return charge.shipped ?? charge.noticed ?? charge.today;
 }
 
 function isEntry(item: unknown): item is Entry {

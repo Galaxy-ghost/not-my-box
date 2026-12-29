@@ -25,22 +25,48 @@ function lengthPlusGirth([a, b, c]: Sides) {
 
 type Read = ReturnType<typeof trace>["read"];
 
+function fairReading({ yours, theirs }: Charge) {
+  const box = rounded(yours.sides);
+  return theirs.sides?.every((x, i) => x >= box[i]! && x <= box[i]! + 1) ?? false;
+}
+
+function fairSides(charge: Charge): Sides {
+  const [a, b, c] = rounded(charge.yours.sides);
+  if (!charge.theirs.sides) return [a + 1, b + 1, c + 1];
+  return fairReading(charge) ? charge.theirs.sides : [a, b, c];
+}
+
 function overLimit(charge: Charge, read: Read): Finding | null {
   const prefix = ruleSet(charge);
-  const { oz, sides } = charge.theirs;
-  const limits: [LimitKind, number | null, RulePath][] = [
-    ["weight", oz, `${prefix}.limits.max_weight`],
-    ["length", sides?.[0] ?? null, `${prefix}.limits.max_length`],
-    ["length-plus-girth", sides && lengthPlusGirth(sides), `${prefix}.limits.max_length_plus_girth`],
-  ];
-  for (const [kind, value, path] of limits) {
-    if (value === null) continue;
+  const {
+    yours,
+    theirs: { oz, sides },
+  } = charge;
+  const limits: [LimitKind, number, number, RulePath][] = [];
+  if (oz !== null) limits.push(["weight", oz, yours.oz, `${prefix}.limits.max_weight`]);
+  if (sides && !fairReading(charge)) {
+    if (prefix === "ups" || prefix === "fedex")
+      limits.push(["length", sides[0], yours.sides[0], `${prefix}.limits.max_length`]);
+    limits.push([
+      "length-plus-girth",
+      lengthPlusGirth(sides),
+      lengthPlusGirth(yours.sides),
+      `${prefix}.limits.max_length_plus_girth`,
+    ]);
+  }
+  for (const [kind, value, own, path] of limits) {
     const maximum = read(path);
     if (typeof maximum !== "number") continue;
     const limit = kind === "weight" ? maximum * lb : maximum;
-    if (value > limit)
-      // Strong, not proof: a parcel over the limit can be found in the network and charged for it.
-      return { id: "over-limit", side: "yours", strength: "strong", rules: [path], kind, read: value, limit };
+    if (value <= limit || own > limit) continue;
+    // A dimensional bill can exceed the scale limit without the parcel exceeding it.
+    if (
+      kind === "weight" &&
+      (!sides || fairReading(charge)) &&
+      (dimWeight(charge, fairSides(charge), read)?.pounds ?? 0) * lb >= value
+    )
+      continue;
+    return { id: "over-limit", side: "yours", strength: "strong", rules: [path], kind, read: value, limit };
   }
   return null;
 }
@@ -56,17 +82,23 @@ function density(charge: Charge, gcm3: number | null): Finding | null {
   if (!material) return null;
   const strength = material === densest ? "proof" : charge.yours.shape === "mailer" ? "hint" : "strong";
   const blockOz = (material.gcm3 * outerCm3(charge.yours.sides)) / gramsPerOunce;
+  if (blockOz < 1 || blockOz <= charge.yours.oz) return null;
   return { id: "density", side: "yours", strength, rules: [], gcm3, material, blockOz };
 }
 
 function cannotContain({ yours, theirs }: Charge): Finding | null {
   if (!theirs.sides) return null;
   const diagonal = Math.hypot(...theirs.sides);
-  const base = { id: "cannot-contain", side: "yours", strength: "proof", rules: [] } as const;
-  if (diagonal < yours.sides[0]) return { ...base, by: "diagonal", yours: yours.sides[0], theirs: diagonal };
+  const base = {
+    id: "cannot-contain",
+    side: "yours",
+    strength: yours.shape === "box" ? "strong" : "hint",
+    rules: [],
+  } as const;
+  if (diagonal + 1 < yours.sides[0]) return { ...base, by: "diagonal", yours: yours.sides[0], theirs: diagonal };
   const a = volume(yours.sides);
   const b = volume(theirs.sides);
-  return b < a ? { ...base, by: "volume", yours: a, theirs: b } : null;
+  return b < 0.85 * a ? { ...base, by: "volume", yours: a, theirs: b } : null;
 }
 
 function roundedWeight(charge: Charge, read: Read) {
@@ -87,7 +119,9 @@ function roundedWeight(charge: Charge, read: Read) {
 
 function rounding(charge: Charge, read: Read): Finding | null {
   const toOz = roundedWeight(charge, read);
-  if (toOz === null || toOz !== charge.theirs.oz) return null;
+  if (toOz === null) return null;
+  // Ground Advantage labels can display the 15.999 oz step as one pound.
+  if (toOz !== charge.theirs.oz && !(toOz === 15.999 && charge.theirs.oz === lb)) return null;
   return { id: "rounding", side: "theirs", strength: "proof", rules: [], fromOz: charge.yours.oz, toOz };
 }
 
@@ -96,15 +130,18 @@ function dimWeight(charge: Charge, sides: Sides, read: Read) {
   let cubicInches = volume(rounded(sides));
   let divisor: number | null;
   let cap = Infinity;
+  let condition: "daily" | "air" | null = null;
   if (set === "ups" || set === "fedex") {
     const rounding = read(`${set}.dimensional_weight.dimension_rounding`);
     const pirateShip = set === "ups" && charge.source === "pirateship";
-    const threshold = pirateShip
-      ? read("ups.dimensional_weight.threshold_ground_and_3_day_pirate_ship")
-      : set === "ups"
-        ? 0
-        : read("fedex.dimensional_weight.threshold");
-    if (rounding === null || threshold === null || cubicInches <= threshold) return null;
+    if (rounding === null) return null;
+    if (set === "fedex") {
+      const threshold = read("fedex.dimensional_weight.threshold");
+      if (threshold === null || cubicInches <= threshold) return null;
+    } else if (pirateShip) {
+      const threshold = read("ups.dimensional_weight.threshold_ground_and_3_day_pirate_ship");
+      if (threshold === null || cubicInches <= threshold) condition = "air";
+    } else condition = "daily";
     divisor = read(
       pirateShip
         ? "ups.dimensional_weight.divisor_pirate_ship_domestic"
@@ -128,13 +165,13 @@ function dimWeight(charge: Charge, sides: Sides, read: Read) {
     cap = maximum;
   }
   if (divisor === null || read(`${set}.dimensional_weight.weight_rounding`) === null) return null;
-  return { cubicInches, divisor, pounds: Math.min(cap, Math.ceil(cubicInches / divisor)) };
+  return { condition, cubicInches, divisor, pounds: Math.min(cap, Math.ceil(cubicInches / divisor)) };
 }
 
 function dimensional(charge: Charge, read: Read): Finding | null {
   const dim = dimWeight(charge, charge.yours.sides, read);
   if (!dim || dim.pounds * lb !== charge.theirs.oz) return null;
-  return { id: "dimensional", side: "theirs", strength: "proof", rules: [], ...dim };
+  return { id: "dimensional", side: "theirs", strength: dim.condition ? "strong" : "proof", rules: [], ...dim };
 }
 
 function sizeIsWeight(charge: Charge, read: Read): Finding | null {
@@ -146,6 +183,7 @@ function sizeIsWeight(charge: Charge, read: Read): Finding | null {
 }
 
 interface Minimum {
+  kind: "handling" | "large" | "unauthorized";
   pounds: RulePath;
   thresholds: [number, RulePath][];
 }
@@ -160,6 +198,7 @@ function minimums(charge: Charge, raw: Sides): Minimum[] {
   const cubic = volume(sides);
   const tiers: Minimum[] = [
     {
+      kind: "large",
       pounds: `${large}.minimum_billable_weight`,
       thresholds: [
         [sides[0], `${large}.length_over`],
@@ -169,6 +208,7 @@ function minimums(charge: Charge, raw: Sides): Minimum[] {
       ],
     },
     {
+      kind: "handling",
       pounds:
         carrier === "ups"
           ? "ups.flat_fees.additional_handling.minimum_billable_weight"
@@ -183,6 +223,7 @@ function minimums(charge: Charge, raw: Sides): Minimum[] {
   ];
   if (carrier === "fedex")
     tiers.unshift({
+      kind: "unauthorized",
       pounds: "fedex.limits.unauthorized_minimum_billable_weight",
       thresholds: [
         [sides[0], "fedex.limits.max_length"],
@@ -212,22 +253,30 @@ function minimumWeight(charge: Charge, read: Read): Finding | null {
     return { ...base, side: "theirs", strength: "proof", trigger: "yours" };
   if (sides && !minimums(charge, sides).some((tier) => read(tier.pounds) === pounds && triggered(tier, read)))
     return null;
-  return { ...base, side: "note", strength: "strong", trigger: sides ? "theirs" : "unknown" };
+  return {
+    ...base,
+    side: fairReading(charge) ? "theirs" : "note",
+    strength: "strong",
+    trigger: sides ? "theirs" : "unknown",
+  };
 }
 
-function noRoute(charge: Charge, read: Read): Finding | null {
+function billingCeiling(charge: Charge, read: Read): Finding | null {
   const billedOz = charge.theirs.oz;
   if (billedOz === null || billedOz <= charge.yours.oz) return null;
   const weight = roundedWeight(charge, read);
-  const dim = dimWeight(charge, charge.yours.sides, read);
-  if (weight === null) return null;
+  if (weight === null || billedOz <= weight) return null;
+  const sides = fairSides(charge);
+  const dim = dimWeight(charge, sides, read);
   let ceilingOz = Math.max(weight, (dim?.pounds ?? 0) * lb);
-  for (const tier of minimums(charge, charge.yours.sides)) {
+  for (const tier of minimums(charge, sides)) {
     if (!triggered(tier, read)) continue;
     const minimum = read(tier.pounds);
     if (typeof minimum !== "number") return null;
     ceilingOz = Math.max(ceilingOz, minimum * lb);
   }
+  if (billedOz === ceilingOz && !charge.theirs.sides)
+    return { id: "possible-size", side: "note", strength: "strong", rules: [], sides, pounds: billedOz / lb };
   if (billedOz <= ceilingOz) return null;
   const times = billedOz / charge.yours.oz;
   const above = billedOz - ceilingOz;
@@ -235,13 +284,79 @@ function noRoute(charge: Charge, read: Read): Finding | null {
   return { id: "no-route", side: "yours", strength, rules: [], billedOz, ceilingOz };
 }
 
-function outerSize({ yours, theirs }: Charge): Finding | null {
+function outerSize(charge: Charge): Finding | null {
+  const { yours, theirs } = charge;
   const read = theirs.sides;
-  if (!read) return null;
+  if (!read || !fairReading(charge)) return null;
+  if (read.every((side, i) => side === yours.sides[i])) return null;
   const box = rounded(yours.sides);
-  const differences = read.map((side, i) => side - box[i]!);
-  if (differences.some((delta) => delta < 0 || delta > 1) || differences.every((delta) => delta === 0)) return null;
-  return { id: "outer-size", side: "theirs", strength: "strong", rules: [], rounded: box, read };
+  const strength = read.every((side, i) => side === box[i]) ? "proof" : "strong";
+  return { id: "outer-size", side: "theirs", strength, rules: [], rounded: box, read };
+}
+
+function feeApplies(charge: Charge, fee: string, read: Read) {
+  const { yours, theirs } = charge;
+  const sizes = theirs.sides ? [yours.sides, theirs.sides] : [yours.sides];
+  const weight = Math.max(yours.oz, theirs.oz ?? 0) / lb;
+  const set = ruleSet(charge);
+  if (set !== "ups" && set !== "fedex") {
+    switch (fee) {
+      case "nonstandard_length_over_22_to_30_in":
+        return sizes.some(([length]) => length > 22 && length <= 30);
+      case "nonstandard_length_over_30_in":
+        return sizes.some(([length]) => length > 30);
+      case "nonstandard_volume_over_2_cu_ft": {
+        if (!read(`${set}.flat_fees.nonstandard_volume_dimension_rounding`)) return false;
+        const factor = yours.shape === "tube" ? read(`${set}.dimensional_weight.nonrectangular_factor`) : 1;
+        return (
+          factor !== null && sizes.some(([a, b, c]) => Math.round(a) * Math.round(b) * Math.round(c) * factor > 3456)
+        );
+      }
+      case "nonstandard_characteristics":
+        return yours.shape === "tube";
+      case "dimension_noncompliance":
+        return (
+          !!read(`${set}.flat_fees.dimension_noncompliance_trigger`) &&
+          sizes.some((sides) => sides[0] > 22 || volume(sides) > 1728)
+        );
+      case "overweight_or_oversize_item_fee":
+        return weight > 70 || sizes.some((sides) => lengthPlusGirth(sides) > 130);
+      default:
+        return fee === "hazmat_noncompliance";
+    }
+  }
+  const tiers = sizes.flatMap((sides) => minimums(charge, sides));
+  const exceeds = (path: RulePath, value: number) => {
+    const limit = read(path);
+    return typeof limit === "number" && value > limit;
+  };
+  if (fee.includes("unauthorized") || fee.includes("over_maximum_limits"))
+    return (
+      exceeds(`${set}.limits.max_weight`, weight) ||
+      sizes.some(
+        (s) =>
+          exceeds(`${set}.limits.max_length`, s[0]) ||
+          exceeds(`${set}.limits.max_length_plus_girth`, lengthPlusGirth(s)),
+      )
+    );
+  if (fee.includes("large_package") || fee.includes("oversize")) {
+    const path = set === "ups" ? "ups.flat_fees.large_package.weight_over" : "fedex.flat_fees.oversize.weight_over";
+    return exceeds(path, weight) || tiers.some((t) => t.kind === "large" && triggered(t, read));
+  }
+  if (!fee.includes("additional_handling")) return false;
+  const handling = `${set}.flat_fees.additional_handling` as const;
+  const bySize = () => tiers.some((t) => t.kind === "handling" && triggered(t, read));
+  const byWeight = () => exceeds(`${handling}.weight_over`, weight);
+  const byPackaging = () => {
+    if (yours.shape === "tube") return !!read(`${handling}.packaging`);
+    if (yours.shape !== "mailer") return false;
+    const soft = read(`${handling}.soft_pack_over`);
+    return soft && sizes.some((s) => s.some((x, i) => x > soft[i]!));
+  };
+  if (fee.includes("amount_dimension")) return bySize();
+  if (fee.includes("amount_weight")) return byWeight();
+  if (fee.includes("amount_packaging")) return byPackaging();
+  return bySize() || byWeight() || byPackaging();
 }
 
 function flatFee(charge: Charge, read: Read): Finding | null {
@@ -251,8 +366,9 @@ function flatFee(charge: Charge, read: Read): Finding | null {
     const amount = read(path);
     return typeof amount === "number" && Math.round(amount * 100) === cents;
   });
-  if (matches.length !== 1) return null;
-  const path = matches[0]!;
+  const eligible = matches.filter((path) => feeApplies(charge, feeKey(path), read));
+  if (eligible.length !== 1) return null;
+  const path = eligible[0]!;
   return {
     id: "flat-fee",
     side: "note",
@@ -273,19 +389,6 @@ function changedSide(yours: Sides, read: Sides) {
     return false;
   });
   return unmatched.length === 1 ? { meant: unmatched[0]!, read: rest[0]! } : null;
-}
-
-function neighbour({ yours, theirs }: Charge): Finding | null {
-  const extraOz = theirs.oz !== null && theirs.oz > yours.oz ? theirs.oz - yours.oz : null;
-  let extraSides: Sides | null = null;
-  if (theirs.sides) {
-    const changed = changedSide(yours.sides, theirs.sides);
-    if (!changed || changed.read - changed.meant < 2) return null;
-    const other = [...yours.sides];
-    other.splice(other.indexOf(changed.meant), 1);
-    extraSides = sorted([other[0]!, other[1]!, changed.read - changed.meant]);
-  } else if (extraOz === null) return null;
-  return { id: "neighbour", side: "note", strength: "hint", rules: [], extraOz, extraSides };
 }
 
 function slip({ yours, theirs }: Charge): Finding | null {
@@ -330,16 +433,15 @@ function checkService(charge: Charge) {
     const minimum = check("minimum-weight", minimumWeight);
     const dim = check("dimensional", dimensional);
     const fromSize = check("size-is-weight", sizeIsWeight);
-    check("rounding", rounding);
-    if (!dim && !fromSize) {
-      // A minimum billable weight never came from a scale, so it says nothing about density.
-      if (!minimum) check("density", (c) => density(c, gcm3));
-      check("no-route", noRoute);
+    const step = check("rounding", rounding);
+    if (!dim && !fromSize && !step && minimum?.side !== "theirs") {
+      const ceiling = check("no-route", billingCeiling);
+      // A hidden size can explain a billed weight below the ceiling. It need not be a scale reading.
+      if (!minimum && (charge.theirs.sides || ceiling?.id === "no-route")) check("density", (c) => density(c, gcm3));
     }
   }
   check("outer-size", outerSize);
   check("flat-fee", flatFee);
-  check("neighbour", neighbour);
   check("slip", slip);
   return { findings, notChecked, gcm3 };
 }

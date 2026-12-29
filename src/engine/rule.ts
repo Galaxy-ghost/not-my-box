@@ -1,5 +1,5 @@
 import { checkCharge, sorted } from "./checks.ts";
-import type { Charge, Finding, Ruling, Strength, Verdict } from "./types.ts";
+import type { Charge, Finding, Ruling, Strength } from "./types.ts";
 
 const rank: Record<Strength, number> = { proof: 0, strong: 1, hint: 2 };
 
@@ -17,23 +17,34 @@ export function part(finding: Finding) {
   }
 }
 
-function decide({ yours, theirs }: Charge, findings: Finding[]): Pick<Ruling, "verdict" | "fair"> {
-  const weightChanged = theirs.oz !== null && yours.oz !== theirs.oz;
+export function explanations({ yours, theirs }: Charge, findings: readonly Finding[]) {
+  const size = findings.find((f) => f.id === "outer-size");
   const sizeChanged = theirs.sides?.some((side, i) => side !== yours.sides[i]) ?? false;
-  const sizeExplained = theirs.sides !== null && (!sizeChanged || findings.some((f) => f.id === "outer-size"));
-  const weightProof = findings.some((f) => f.side === "theirs" && f.strength === "proof" && part(f) === "weight");
-  const weightExplained = weightProof || (sizeExplained && findings.some((f) => f.id === "size-is-weight"));
+  const weightChanged = theirs.oz !== null && yours.oz !== theirs.oz;
+  const step = findings.find((f) => f.id === "rounding");
+  const bySize =
+    findings.find((f) => f.id === "minimum-weight" && f.side === "theirs") ??
+    findings.find((f) => f.id === "dimensional") ??
+    findings.find((f) => f.id === "size-is-weight" && (!sizeChanged || size));
+  const weight = weightChanged ? (step ?? bySize) : undefined;
+  return { size, sizeChanged, weight, weightChanged };
+}
+
+function decide(charge: Charge, findings: Finding[]): Pick<Ruling, "verdict" | "fair"> {
+  const { yours, theirs } = charge;
+  const { size, sizeChanged, weight, weightChanged } = explanations(charge, findings);
+  const sizeExplained = theirs.sides !== null && (!sizeChanged || !!size);
   const objections = findings.filter((f) => f.side === "yours" && f.strength !== "hint");
-  const sizeDisputed = objections.some((f) => part(f) === "size");
-  const weightDisputed = weightChanged && !weightProof && objections.some((f) => part(f) === "weight");
-  if (sizeDisputed) {
-    return { verdict: "dispute", fair: weightProof || theirs.oz === yours.oz ? "weight" : null };
-  }
-  if (weightDisputed) return { verdict: "dispute", fair: sizeExplained ? "size" : null };
+  const sizeDisputed = objections.some(
+    (f) => part(f) === "size" && (f.id !== "cannot-contain" || (theirs.oz !== null && theirs.oz > yours.oz)),
+  );
+  if (sizeDisputed) return { verdict: "dispute", fair: weight || theirs.oz === yours.oz ? "weight" : null };
+  if (weightChanged && !weight && objections.some((f) => part(f) === "weight"))
+    return { verdict: "dispute", fair: sizeExplained ? "size" : null };
+  if (findings.some((f) => f.id === "flat-fee")) return { verdict: "different-question", fair: null };
   const explained =
-    (weightChanged || sizeChanged) && (!weightChanged || weightExplained) && (!sizeChanged || sizeExplained);
-  const verdict: Verdict = explained ? "pay" : findings.some((f) => f.id === "flat-fee") ? "different-question" : "ask";
-  return { verdict, fair: null };
+    (!weightChanged || weight) && (!sizeChanged || size) && (size || (weight && weight.id !== "rounding"));
+  return { verdict: explained ? "pay" : "ask", fair: null };
 }
 
 export function sortCharge(charge: Charge): Charge {

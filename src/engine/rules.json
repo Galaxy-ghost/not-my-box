@@ -16,16 +16,6 @@
           "quote": "no mailpiece may weigh more than 70 pounds",
           "checked": "2026-12-29"
         },
-        "max_length": {
-          "value": null,
-          "unit": "in",
-          "effective_from": null,
-          "effective_to": null,
-          "source": null,
-          "quote": null,
-          "checked": "2026-12-29",
-          "note": "The DMM pages opened give a length plus girth limit. No separate length-only limit was found."
-        },
         "max_length_plus_girth": {
           "value": 130,
           "unit": "in",
@@ -311,16 +301,6 @@
           "source": "https://pe.usps.com/text/dmm300/201.htm",
           "quote": "no mailpiece may weigh more than 70 pounds",
           "checked": "2026-12-29"
-        },
-        "max_length": {
-          "value": null,
-          "unit": "in",
-          "effective_from": null,
-          "effective_to": null,
-          "source": null,
-          "quote": null,
-          "checked": "2026-12-29",
-          "note": "The DMM pages opened give a length plus girth limit. No separate length-only limit was found."
         },
         "max_length_plus_girth": {
           "value": 108,

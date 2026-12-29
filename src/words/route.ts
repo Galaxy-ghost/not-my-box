@@ -1,5 +1,5 @@
 import { disputeRoute } from "../engine/dispute.ts";
-import type { Charge, Skipped } from "../engine/types.ts";
+import type { Carrier, Charge, Skipped } from "../engine/types.ts";
 import { carrierNames } from "./verdict.ts";
 
 export function writtenDate(iso: string) {
@@ -38,22 +38,42 @@ export function routeWords(charge: Charge) {
   };
 }
 
+export function scopeWords(carrier: Carrier) {
+  switch (carrier) {
+    case "fedex":
+      return "These rules cover FedEx Ground and Home Delivery inside the US.";
+    case "usps":
+      return "These rules cover commercial USPS Ground Advantage and Priority Mail inside the US.";
+    case "ups":
+      return "These rules cover domestic UPS services sold by Pirate Ship, with a separate divisor for daily rates.";
+  }
+}
+
+function missingRule(path: string) {
+  const service = path.startsWith("usps.priority")
+    ? "USPS Priority Mail"
+    : path.startsWith("usps.")
+      ? "USPS Ground Advantage"
+      : path.startsWith("ups.")
+        ? carrierNames.ups
+        : carrierNames.fedex;
+  const topic = path
+    .replace(/^usps\.[^.]+\.|^[^.]+\./, "")
+    .replace(/^(flat_fees|limits)\./, "")
+    .replace("cu_ft", "cubic feet")
+    .replace("dimension_rounding", "side rounding")
+    .replace("under_1_lb", "below 1 lb")
+    .replace("from_1_lb", "from 1 lb")
+    .replace("minimum_billable_weight_dimension", "minimum billable weight by size")
+    .replace("weight_steps.", "weight rounding ")
+    .replace("dimensional_weight.", "dimensional weight ")
+    .replace("nonrectangular", "for tubes")
+    .replace("max_", "maximum ")
+    .replace(/_over$/, " threshold")
+    .replace(/[_.]/g, " ");
+  return `${service} ${topic}`;
+}
+
 export function skippedRules(skipped: readonly Skipped[]) {
-  return [
-    ...new Set(
-      skipped.map(({ missing }) => {
-        const carrier = missing.startsWith("usps.") ? "usps" : missing.startsWith("ups.") ? "ups" : "fedex";
-        const topic = missing.includes(".dimensional_weight.")
-          ? "dimensional weight rules"
-          : missing.includes(".weight_steps.")
-            ? "weight rounding"
-            : missing.includes(".limits.max_")
-              ? "size and weight limits"
-              : missing.endsWith("_over") || missing.includes("minimum_billable")
-                ? "surcharge thresholds"
-                : "surcharge amounts";
-        return `${carrierNames[carrier]} ${topic}`;
-      }),
-    ),
-  ];
+  return [...new Set(skipped.map(({ missing }) => missingRule(missing)))];
 }

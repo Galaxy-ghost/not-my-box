@@ -21,11 +21,8 @@ export interface DisputeRoute {
   email: string | null;
   phone: string | null;
   requiredFields: readonly string[] | null;
-  attachments: boolean | null;
-  commentLimit: number | null;
   deadline: number | null;
   deadlineStarts: string | null;
-  responseTime: string | number | null;
 }
 
 export function disputeRoute(charge: Charge): DisputeRoute | null {
@@ -46,15 +43,12 @@ export function disputeRoute(charge: Charge): DisputeRoute | null {
     email: lookup(`${path}.email`, date),
     phone: lookup(`${path}.phone`, date),
     requiredFields: lookup(`${path}.required_fields`, date),
-    attachments: lookup(`${path}.attachments`, date),
-    commentLimit: lookup(`${path}.comment_limit`, date),
     deadline: lookup(`${path}.deadline`, date),
     deadlineStarts: lookup(`${path}.deadline_starts`, date),
-    responseTime: lookup(`${path}.response_time`, date),
   };
 }
 
-function reason(f: Finding) {
+function reason(f: Finding, charge: Charge) {
   switch (f.id) {
     case "over-limit": {
       if (f.kind === "weight") return `The billed weight exceeds the ${formatWeight(f.limit)} limit.`;
@@ -68,7 +62,7 @@ function reason(f: Finding) {
     case "density":
       return `A solid block of ${f.material.name} the size of my whole parcel weighs ${formatWeight(roundForPeople(f.blockOz))}.`;
     case "no-route":
-      return `By your own rules my parcel can be billed at ${formatWeight(f.ceilingOz)} at most.`;
+      return `By your own rules my parcel can be billed at ${formatWeight(f.ceilingOz)} at most${charge.theirs.sides ? "" : ", even with an inch added to every side"}.`;
     default:
       return "";
   }
@@ -99,9 +93,7 @@ export function disputeText(charge: Charge, ruling: Ruling): string | null {
   const ids = charge.carrier === "usps" ? "[tracking number], [USPS Revenue Assurance ID]" : "[tracking number]";
   const amount = charge.cents === null ? "" : ` $${(charge.cents / 100).toFixed(2)}`;
   const start = `Please review the${amount} adjustment for ${ids}.`;
-  const limit = disputeRoute(charge)?.commentLimit ?? Infinity;
   const details: string[] = [];
-  const reasons: string[] = [];
   let request = "Could you send the scan image and a second reading?";
   const fee = ruling.findings.find((f) => f.id === "flat-fee");
   if (ruling.verdict === "different-question" && fee) {
@@ -114,12 +106,22 @@ export function disputeText(charge: Charge, ruling: Ruling): string | null {
   if (ruling.verdict === "dispute") {
     details.push(...facts(charge));
     for (const f of ruling.findings) {
-      if (f.side === "yours" && f.strength !== "hint" && part(f) !== ruling.fair) reasons.push(reason(f));
+      if (f.side === "yours" && f.strength !== "hint" && part(f) !== ruling.fair) details.push(reason(f, charge));
     }
     request = "Please send the scan image and correct the charge.";
   }
-  const compose = () => [start, ...details, ...reasons, request].join(" ");
-  while (reasons.length && compose().length > limit) reasons.pop();
-  while (details.length && compose().length > limit) details.pop();
-  return compose().length <= limit ? compose() : null;
+  if (ruling.verdict === "ask") {
+    const step = ruling.findings.find((f) => f.id === "rounding");
+    if (step && step.fromOz !== charge.theirs.oz) {
+      details.push(`My parcel weighed ${formatWeight(step.fromOz)}. My label said [weight on the label].`);
+      request = `If the label weight was correct, I already paid for the ${formatWeight(Math.round(step.toOz))} step. What was the extra charge for?`;
+    } else if (ruling.findings.some((f) => f.id === "possible-size")) {
+      request = `Which size did you use to bill me for ${formatWeight(charge.theirs.oz!)}? Please send the scan image.`;
+    } else if (!charge.theirs.sides && charge.theirs.oz === null) {
+      request = "Which weight and size did you use? Please send the scan image.";
+    } else if (charge.theirs.sides && charge.theirs.oz === null) {
+      request = "What was the extra charge for? Please send the scan image and a second reading.";
+    }
+  }
+  return [start, ...details, request].join(" ");
 }

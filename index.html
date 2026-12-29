@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Type what you shipped and what the carrier read. See if the numbers can be true, and copy the dispute.">
+  <meta name="referrer" content="no-referrer">
+  <title>Not My Box: check a shipping adjustment</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/page/style.css">
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+<header>
+  <h1>Not My Box</h1>
+  <nav aria-label="Examples">
+    <button type="button" data-example="copper">30 lb box</button><button type="button" data-example="long">8 ft box</button><button type="button" data-example="right">Carrier is right</button><button type="button" data-example="fifty">$50 fee</button><button type="button" data-example="mine" id="mine">Type mine</button>
+  </nav>
+</header>
+<main>
+  <section id="hero">
+    <canvas id="sea" aria-hidden="true"></canvas>
+    <form id="say" autocomplete="off">
+      <p>I shipped a <span class="nb"><input id="weight" aria-label="Weight you shipped" inputmode="decimal"> <select id="unit" aria-label="Your weight unit"><option>oz</option><option>lb</option></select></span> <select id="shape" aria-label="Parcel type"><option>box</option><option>mailer</option><option>tube</option></select>,
+        <span class="nb"><input id="length" aria-label="Your length, inches" inputmode="decimal"> × <input id="width" aria-label="Your width, inches" inputmode="decimal"> × <input id="height" aria-label="Your height, inches" inputmode="decimal"></span><span class="dk"> inches</span>.</p>
+      <p class="t"><select id="carrier" aria-label="Carrier"><option value="fedex">FedEx</option><option value="usps">USPS</option><option value="ups">UPS</option></select> says it was <span class="nb"><input id="readWeight" aria-label="Carrier weight, blank if unknown" inputmode="decimal"> <select id="readUnit" aria-label="Carrier weight unit"><option>lb</option><option>oz</option></select></span>,
+        <span class="nb"><input id="readLength" aria-label="Carrier length, inches, blank if unknown" inputmode="decimal"> × <input id="readWidth" aria-label="Carrier width, inches, blank if unknown" inputmode="decimal"> × <input id="readHeight" aria-label="Carrier height, inches, blank if unknown" inputmode="decimal"></span> inches, <span class="nb">and took $<input id="fee" aria-label="Extra charge in dollars" inputmode="decimal">.</span></p>
+    </form>
+    <div id="labs" aria-hidden="true"></div>
+    <div class="cap" id="own" aria-hidden="true"></div>
+    <div class="cap" id="read" aria-hidden="true"></div>
+    <div id="marks" aria-hidden="true"></div>
+    <div id="grab" aria-hidden="true"></div>
+    <p class="sr" id="description"></p>
+    <div id="rule">
+      <div aria-live="polite" aria-atomic="true"><h2 id="head">What did you ship?</h2><p id="why"></p><span class="sr" id="feedback"></span></div>
+      <div class="act"><button type="button" class="tape" id="copy"></button><button type="button" class="txt" id="save">Save the picture</button></div>
+    </div>
+  </section>
+  <div id="below">
+    <div id="skipped" aria-hidden="true"></div>
+    <section id="letter">
+      <h2 id="sendTitle">What to send</h2>
+      <p id="next"></p>
+      <div id="draft">
+        <textarea id="body" spellcheck="false" autocomplete="off" aria-labelledby="sendTitle"></textarea>
+        <fieldset id="evidence"><legend>I can provide</legend>
+          <label><input type="checkbox" value="receipt"> A receipt</label>
+          <label><input type="checkbox" value="scalePhoto"> A scale photo</label>
+          <label><input type="checkbox" value="tapePhoto"> A tape measure photo</label>
+          <label><input type="checkbox" value="sameItemBefore"> A previous shipment of the same item</label>
+        </fieldset>
+        <div class="act"><button type="button" class="tape" id="copyAgain"></button></div>
+      </div>
+    </section>
+    <section id="gold">
+      <h2>Where to send it</h2>
+      <form id="route" autocomplete="off">I bought the label from
+        <select id="source" aria-label="Where you bought the label"><option value="ebay">eBay</option><option value="etsy">Etsy</option><option value="pirateship">Pirate Ship</option><option value="shopify">Shopify Shipping</option><option value="shippo">Shippo</option><option value="carrier">the carrier</option></select><span id="serviceChoice">, for
+        <select id="service" aria-label="USPS service"><option value="">a service I don't remember</option><option value="ground-advantage">Ground Advantage</option><option value="priority">Priority Mail</option></select></span>, and was told on
+        <input type="date" id="noticed" aria-label="Date you were told">.
+      </form>
+      <div id="destination"></div>
+      <p>Attach photos of the real box, sealed, on a scale and with a tape measure against it.</p>
+    </section>
+    <section id="osmium">
+      <h2>The rules used</h2>
+      <div id="sources"></div>
+      <p id="unchecked"></p>
+      <p class="note">Every layer sits at its real density. The page shows what the numbers imply. It cannot know what happened to the parcel. Nothing you type leaves this page.</p>
+    </section>
+  </div>
+</main>
+<span id="msr" aria-hidden="true"></span>
+</body>
+</html>

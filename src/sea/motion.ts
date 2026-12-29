@@ -19,6 +19,17 @@ export interface Drop {
   age: number;
 }
 
+export function dent(waves: Float32Array, currents: Float32Array, x: number, width: number) {
+  for (let i = 0; i < samples; i++) {
+    const distance = ((i / (samples - 1)) * width - x) / 70;
+    const dip = 54 * Math.exp(-distance * distance);
+    if (dip > 1 && waves[samples + i]! < dip) {
+      waves[samples + i] = mix(waves[samples + i]!, dip, 0.3);
+      currents[samples + i] = 0;
+    }
+  }
+}
+
 export function ripple(waves: Float32Array, currents: Float32Array, diffusion: number, low: number, high: number) {
   for (let layer = 1; layer < layers.length; layer++) {
     const start = layer * samples;
@@ -120,6 +131,7 @@ export class Motion {
   pose: ReturnType<typeof pose>;
   clock = 0;
   drag: number | null = null;
+  fileX: number | null = null;
   drops: Drop[] = [];
   waves = new Float32Array(samples * layers.length);
   private currents = new Float32Array(samples * layers.length);
@@ -269,6 +281,7 @@ export class Motion {
     this.clock += dt;
     this.approach(dt);
     for (let substep = 0; substep < 4; substep++) this.integrate(dt / 4);
+    if (this.fileX !== null) dent(this.waves, this.currents, this.fileX, this.target.view.width);
     for (let i = 0; i < 2; i++) ripple(this.waves, this.currents, 0, -50, 70);
     this.drops = fallDrops(this.drops, this.pose.tops, dt);
   }

@@ -211,12 +211,12 @@ export function layoutMonth(rows: Shipment[], view: View) {
     water = wide ? 62 : 48,
     top = wide ? 36 : 32,
     extraBands = last - copper;
-  const floor = extraBands ? (wide ? 46 : 42) : wide ? 84 : 62,
+  const floor = wide ? 54 : 44,
     extra = wide ? 29 : 26;
   const line = wide
     ? Math.max(296, height * 0.345, view.skyBottom + 220)
     : Math.max(view.skyBottom + 196, height * 0.335);
-  const band = top + words.height + (wide ? 34 : 26);
+  const band = top + words.height + (wide ? 30 : 24);
   const spare = Math.max(0, height - line - water - 3 * thin - band - extraBands * extra - floor);
   const sky = wide ? Math.min(158, line * 0.48) : 100;
   tops[1] = line + spare * 0.16;

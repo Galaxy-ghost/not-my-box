@@ -152,7 +152,7 @@ export function printMonth(gl: WebGL2RenderingContext, sea: Harbour) {
           else counting.delete(box);
         }
       }
-      if (copied.has(box.row) && !marked.has(box.row) && box.turn < 0.5) {
+      if (copied.has(box.row) && !marked.has(box.row) && box.turn < 0.5 && !sea.waitingToBreach(box)) {
         marked.add(box.row);
         flags.update(box.flag!.tile, (tile) => flag(tile, box, true));
       }

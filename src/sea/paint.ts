@@ -389,7 +389,10 @@ export function painter(canvas: HTMLCanvasElement) {
   return {
     draw,
     band,
-    canvas,
+    mount(parent: HTMLElement) {
+      parent.prepend(canvas);
+      if (!renderer) canvas.after(fallback);
+    },
     get renderer() {
       return renderer;
     },

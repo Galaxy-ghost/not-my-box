@@ -2,6 +2,7 @@ import {
   blendSides,
   crest,
   type Drop,
+  dent,
   displace,
   duration,
   fallDrops,
@@ -374,7 +375,6 @@ export class Harbour {
   }
 
   copy(rows: Shipment[]) {
-    for (const row of rows) this.copied.add(row);
     if (this.reduced) return;
     if (rows.length === 1 && rows[0]!.verdict !== "dispute") {
       const box = this.boxes.find((b) => b.row === rows[0]);
@@ -386,6 +386,9 @@ export class Harbour {
       .sort((a, b) => b.row.billedDensity - a.row.billedDensity || b.x - a.x);
     const gap = Math.min(0.09, 0.7 / order.length);
     this.queue = order.map((box, i) => ({ box, at: this.clock + i * gap }));
+  }
+  waitingToBreach(box: Box) {
+    return this.queue.some((item) => item.box === box);
   }
   private breach(box: Box) {
     const { tops, wide, view, scale } = this.place;
@@ -412,16 +415,7 @@ export class Harbour {
     if (this.clock >= this.timetable.end) this.landing = false;
     for (const b of this.boxes) this.stepBox(b, dt);
     while (this.queue.length && this.clock >= this.queue[0]!.at) this.breach(this.queue.shift()!.box);
-    if (this.drag !== null) {
-      for (let i = 0; i < samples; i++) {
-        const distance = ((i / (samples - 1)) * this.place.view.width - this.drag) / 70;
-        const dip = 54 * Math.exp(-distance * distance);
-        if (dip > 1 && this.waves[samples + i]! < dip) {
-          this.waves[samples + i] = mix(this.waves[samples + i]!, dip, 0.3);
-          this.currents[samples + i] = 0;
-        }
-      }
-    }
+    if (this.drag !== null) dent(this.waves, this.currents, this.drag, this.place.view.width);
     for (let i = 0; i < 2; i++) ripple(this.waves, this.currents, this.place.wide ? 0.1 : 0.2, -46, 60);
     this.stepCamera(dt);
     this.drops = fallDrops(this.drops, this.place.tops, dt);

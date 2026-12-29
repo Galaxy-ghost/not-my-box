@@ -1,5 +1,6 @@
+import { ouncesPerPound } from "../engine/units.ts";
 import { boxes, type Motion, samples } from "./motion.ts";
-import { bands, layers, type Scene, sizeText } from "./scene.ts";
+import { bands, layers, sizeText } from "./scene.ts";
 import water from "./water.glsl?raw";
 
 export function canvasOf(width: number, height: number) {
@@ -35,7 +36,13 @@ function sticker() {
   return canvas;
 }
 
-function printLines({ mode, charge, yours, theirs, ownWeight, readWeight }: Scene) {
+function countText(oz: number) {
+  return oz < ouncesPerPound ? `${oz.toFixed(oz < 10 ? 0 : 1)} oz` : `${(oz / ouncesPerPound).toFixed(1)} lb`;
+}
+
+function printLines({ countedOz, target }: Motion) {
+  const { mode, charge, yours, theirs, ownWeight } = target;
+  const readWeight = target.readWeight && countedOz !== null ? countText(countedOz) : target.readWeight;
   const sizeFirst = mode.kind === "long" || !readWeight;
   const own = [ownWeight, sizeText(yours)];
   const read = [readWeight, charge.theirs.sides || readWeight ? sizeText(theirs) : ""];
@@ -212,7 +219,7 @@ function webgl(gl: WebGL2RenderingContext) {
     const parcels = boxes(motion);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.useProgram(program);
-    for (const [slot, lines] of printLines(target).entries()) {
+    for (const [slot, lines] of printLines(motion).entries()) {
       const size = slot === 0 || target.mode.kind === "shell" ? pose.yours : pose.theirs;
       const aspect = size[0] / size[2];
       const key = lines.join("|") + aspect.toFixed(2);
@@ -271,7 +278,7 @@ function flat(canvas: HTMLCanvasElement) {
       context.fillRect(0, top, width, height);
     }
     const parcels = boxes(motion);
-    for (const [index, lines] of printLines(target).entries()) {
+    for (const [index, lines] of printLines(motion).entries()) {
       const parcel = parcels[index]!;
       const [x, y] = parcel.center;
       const left = x - parcel.width,

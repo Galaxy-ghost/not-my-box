@@ -23,6 +23,7 @@ export const layerName = (index: number) => layers[index]!.name.replace(/^./, (l
 export const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 export const volume = ([length, width, height]: Sides) => length * width * height * cmPerInch ** 3;
 export const density = (oz: number, sides: Sides) => (oz * gramsPerOunce) / volume(sides);
+export const weightOf = (value: number, sides: Sides) => (value * volume(sides)) / gramsPerOunce;
 export const sizeText = (sides: Sides) => sides.join(" × ");
 export const densityText = (value: number) => `${value < 0.005 ? "<0.01" : value.toFixed(2)} g/cm³`;
 
@@ -46,7 +47,7 @@ export function weightAt(bottom: number, height: number, tops: readonly number[]
   );
   const above = layers[index - 1]!.gcm3;
   const fraction = clamp((bottom - tops[index]!) / height, 0.02, 1);
-  return ((above + (layers[index]!.gcm3 - above) * fraction) * volume(size)) / gramsPerOunce;
+  return weightOf(above + (layers[index]!.gcm3 - above) * fraction, size);
 }
 
 function measure([length, width, height]: Sides, girth: boolean) {

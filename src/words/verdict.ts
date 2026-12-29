@@ -55,15 +55,15 @@ function explanation(finding: Finding, charge: Charge): string {
     case "dimensional":
       return `${carrier} bills by size when size costs more. Your box takes up ${count(finding.cubicInches)} cubic inches with every side rounded up. Divided by ${finding.divisor} that is ${fixed(finding.cubicInches / finding.divisor, 2)}, billed as ${pounds(finding.pounds)}.`;
     case "size-is-weight":
-      return `The ${pounds(finding.pounds)} did not come from a scale. It is their size, ${count(finding.cubicInches)} cubic inches, divided by ${finding.divisor}.`;
+      return `${pounds(finding.pounds)} is what their size comes to: ${count(finding.cubicInches)} cubic inches divided by ${finding.divisor}, rounded up.`;
     case "outer-size":
       return `Carriers measure the outside of the box at its widest, bulges included, and round every side up. That turns ${size(charge.yours.sides)} into ${size(finding.read)}.`;
     case "minimum-weight":
       if (finding.trigger === "yours")
         return `A box your size is billed as at least ${pounds(finding.pounds)}, whatever it weighs.`;
       return finding.trigger === "theirs"
-        ? `${pounds(finding.pounds)} did not come from a scale. It is the least ${carrier} bills for a box the size they read.`
-        : `${pounds(finding.pounds)} may not have come from a scale. It is the least ${carrier} bills for a box over its size limits. Ask which size they read.`;
+        ? `${pounds(finding.pounds)} is the least ${carrier} bills for a box the size they read.`
+        : `${pounds(finding.pounds)} is also the least ${carrier} bills for a box over its size limits. Ask which size they read.`;
     case "flat-fee": {
       const amount = (finding.cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
       const fee = `${amount} matches the ${carrier} ${feeName(finding.fee)} to the cent.`;

@@ -1,5 +1,5 @@
 import type { Sides } from "../engine/types.ts";
-import { clamp, density, layers, projection, rest, type Scene, turnedAngle } from "./scene.ts";
+import { clamp, density, layers, projection, rest, type Scene, turnedAngle, weightOf } from "./scene.ts";
 
 export const samples = 256;
 const damping = [0, 0.988, 0.9, 0.95, 0.95, 0.968, 0.968, 0.94, 0.968, 0.94];
@@ -56,7 +56,7 @@ export class Motion {
   private spin = 0;
   private turnTime = 0;
   private lift = 0;
-  private tween: { from: number; to: number; time: number; duration: number } | null = null;
+  private tween: { from: number; to: number; time: number; duration: number; counts: boolean } | null = null;
 
   constructor(scene: Scene) {
     this.target = scene;
@@ -67,25 +67,30 @@ export class Motion {
     if (this.target.last === 1) return;
     this.pose.bottom = this.pose.ownBottom;
     this.pose.readDensity = this.pose.ownDensity;
-    this.tweenTo(this.target.readDensity, 0.25);
+    this.tweenTo(this.target.readDensity, 0.25, true);
   }
 
   change(scene: Scene) {
     this.lift = 0;
     this.target = scene;
-    this.tweenTo(scene.readDensity, 0);
+    this.tweenTo(scene.readDensity, 0, true);
   }
 
-  private tweenTo(to: number, delay: number) {
+  /** The weight printed on their box while it gains it. Null once settled, and after a copy, which corrects nothing. */
+  get countedOz() {
+    return this.tween?.counts ? weightOf(this.pose.readDensity, this.pose.yours) : null;
+  }
+
+  private tweenTo(to: number, delay: number, counts: boolean) {
     const from = this.pose.readDensity;
-    this.tween = { from, to, time: -delay, duration: clamp(Math.abs(Math.log(to / from)) * 0.4, 0.22, 1.7) };
+    this.tween = { from, to, time: -delay, duration: clamp(Math.abs(Math.log(to / from)) * 0.4, 0.22, 1.7), counts };
   }
 
   knockBack() {
     const { ownDensity, last } = this.target;
     const { readX, theirs, scale, readDensity } = this.pose;
     this.lift = 3;
-    this.tween = { from: readDensity, to: ownDensity, time: 0, duration: 0.34 };
+    this.tween = { from: readDensity, to: ownDensity, time: 0, duration: 0.34, counts: false };
     this.speed = -1500;
     for (let layer = 1; layer <= last; layer++) this.splash(layer, readX, theirs[0] * scale * 0.5, -700);
   }
@@ -131,7 +136,7 @@ export class Motion {
     const faster = 1 - Math.exp(-dt * 11);
     if (this.lift > 0) {
       this.lift = Math.max(0, this.lift - dt);
-      if (!this.lift) this.tweenTo(target.readDensity, 0);
+      if (!this.lift) this.tweenTo(target.readDensity, 0, false);
     }
     for (let layer = 1; layer < layers.length; layer++) {
       current.tops[layer] = mix(current.tops[layer]!, target.tops[layer]!, blend);

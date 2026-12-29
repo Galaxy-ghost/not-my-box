@@ -3,13 +3,13 @@ import { clamp, density, layers, projection, rest, type Scene, turnedAngle, weig
 
 export const samples = 256;
 const damping = [0, 0.988, 0.9, 0.95, 0.95, 0.968, 0.968, 0.94, 0.968, 0.94];
-const ease = (value: number) => (value < 0.5 ? 2 * value * value : 1 - (-2 * value + 2) ** 2 / 2);
+export const ease = (value: number) => (value < 0.5 ? 2 * value * value : 1 - (-2 * value + 2) ** 2 / 2);
 export const mix = (from: number, to: number, fraction: number) => from + (to - from) * fraction;
-function blendSides(from: Sides, to: Sides, fraction: number): Sides {
+export function blendSides(from: Sides, to: Sides, fraction: number): Sides {
   return [mix(from[0], to[0], fraction), mix(from[1], to[1], fraction), mix(from[2], to[2], fraction)];
 }
 
-interface Drop {
+export interface Drop {
   layer: number;
   x: number;
   y: number;
@@ -18,6 +18,78 @@ interface Drop {
   radius: number;
   age: number;
 }
+
+export function ripple(waves: Float32Array, currents: Float32Array, diffusion: number, low: number, high: number) {
+  for (let layer = 1; layer < layers.length; layer++) {
+    const start = layer * samples;
+    const end = start + samples - 1;
+    for (let index = start; index <= end; index++) {
+      const neighbours = waves[Math.max(start, index - 1)]! + waves[Math.min(end, index + 1)]!;
+      currents[index] =
+        (currents[index]! + (neighbours - 2 * waves[index]!) * 0.24 - waves[index]! * 0.004) * damping[layer]!;
+    }
+    if (diffusion)
+      for (let i = start + 1; i < end; i++)
+        currents[i]! += (currents[i - 1]! + currents[i + 1]! - 2 * currents[i]!) * diffusion;
+    for (let index = start; index <= end; index++) waves[index] = clamp(waves[index]! + currents[index]!, low, high);
+  }
+}
+
+export const gravity = 1500;
+export function fallDrops(drops: Drop[], tops: readonly number[], dt: number) {
+  for (const drop of drops) {
+    drop.age += dt;
+    drop.vy += gravity * dt;
+    drop.x += drop.vx * dt;
+    drop.y += drop.vy * dt;
+  }
+  return drops.filter((drop) => drop.age < 1.6 && !(drop.vy > 0 && drop.y > tops[drop.layer]! + 4));
+}
+export function crest(
+  currents: Float32Array,
+  layer: number,
+  x: number,
+  half: number,
+  width: number,
+  speed: number,
+  strength: number,
+) {
+  for (let column = 0; column < samples; column++) {
+    const dx = ((column / (samples - 1)) * width - x) / half;
+    const crest = Math.exp(-(((Math.abs(dx) - 1.25) * 2.6) ** 2)) - 0.55 * Math.exp(-dx * dx * 2);
+    currents[layer * samples + column]! -= Math.sign(speed) * strength * 9 * crest;
+  }
+}
+export function displace(
+  waves: Float32Array,
+  width: number,
+  x: number,
+  speed: number,
+  maximum: number,
+  layer: number,
+  depth: number,
+  height: number,
+  half: number,
+) {
+  if (speed <= 120 || depth <= 0 || depth >= height + 70) return;
+
+  const strength = Math.min(1, (speed - 120) / 500);
+  const limit = Math.min(depth, maximum) * strength * Math.max(0, 1 - Math.max(0, depth - height) / 70);
+  const start = Math.max(0, Math.floor(((x - half * 1.5) / width) * samples));
+  const end = Math.min(samples - 1, Math.ceil(((x + half * 1.5) / width) * samples));
+  for (let column = start; column <= end; column++) {
+    const distance = Math.abs((column / (samples - 1)) * width - x) / half;
+    const shape = clamp((1.45 - distance) / 0.5, 0, 1);
+    const index = layer * samples + column;
+    waves[index] = Math.max(waves[index]!, limit * shape * shape * (3 - 2 * shape));
+  }
+}
+
+export const duration = (from: number, to: number) => clamp(Math.abs(Math.log(to / from)) * 0.4, 0.22, 1.7);
+export const gain = (from: number, to: number, fraction: number) =>
+  fraction === 1 ? to : Math.exp(mix(Math.log(from), Math.log(to), ease(fraction)));
+export const spring = (distance: number, speed: number, lift: boolean, floating: boolean) =>
+  clamp(distance * 90, -14000, 9000) - speed * (lift ? 6.5 : floating ? 7 : 11);
 
 function pose(scene: Scene) {
   const { scale, tops, depths, sky, yours, theirs, ownX, readX, ownDensity, readDensity, mode } = scene;
@@ -83,7 +155,7 @@ export class Motion {
 
   private tweenTo(to: number, delay: number, counts: boolean) {
     const from = this.pose.readDensity;
-    this.tween = { from, to, time: -delay, duration: clamp(Math.abs(Math.log(to / from)) * 0.4, 0.22, 1.7), counts };
+    this.tween = { from, to, time: -delay, duration: duration(from, to), counts };
   }
 
   knockBack() {
@@ -98,11 +170,7 @@ export class Motion {
   private splash(layer: number, x: number, half: number, speed: number) {
     const strength = Math.min(1, Math.abs(speed) / 900);
     const { view, wide } = this.target;
-    for (let column = 0; column < samples; column++) {
-      const dx = ((column / (samples - 1)) * view.width - x) / half;
-      const crest = Math.exp(-(((Math.abs(dx) - 1.25) * 2.6) ** 2)) - 0.55 * Math.exp(-dx * dx * 2);
-      this.currents[layer * samples + column]! -= Math.sign(speed) * strength * 9 * crest;
-    }
+    crest(this.currents, layer, x, half, view.width, speed, strength);
     const count = Math.round(6 + 22 * strength);
     for (let index = 0; index < count && this.drops.length < 220; index++) {
       const sign = Math.random() < 0.5 ? -1 : 1;
@@ -155,26 +223,10 @@ export class Motion {
       const tween = this.tween;
       tween.time += dt;
       const fraction = clamp(tween.time / tween.duration, 0, 1);
-      current.readDensity =
-        fraction === 1 ? tween.to : Math.exp(mix(Math.log(tween.from), Math.log(tween.to), ease(fraction)));
+      current.readDensity = gain(tween.from, tween.to, fraction);
       if (fraction === 1) this.tween = null;
     }
     this.turnBox(dt, blend);
-  }
-
-  private displace(layer: number, depth: number, height: number, half: number) {
-    if (this.speed <= 120 || depth <= 0 || depth >= height + 70) return;
-    const width = this.target.view.width;
-    const strength = Math.min(1, (this.speed - 120) / 500);
-    const limit = Math.min(depth, 56) * strength * Math.max(0, 1 - Math.max(0, depth - height) / 70);
-    const start = Math.max(0, Math.floor(((this.pose.readX - half * 1.5) / width) * samples));
-    const end = Math.min(samples - 1, Math.ceil(((this.pose.readX + half * 1.5) / width) * samples));
-    for (let column = start; column <= end; column++) {
-      const distance = Math.abs((column / (samples - 1)) * width - this.pose.readX) / half;
-      const shape = clamp((1.45 - distance) / 0.5, 0, 1);
-      const index = layer * samples + column;
-      this.waves[index] = Math.max(this.waves[index]!, limit * shape * shape * (3 - 2 * shape));
-    }
   }
 
   private integrate(dt: number) {
@@ -185,8 +237,10 @@ export class Motion {
     const height = box.theirs[2] * box.scale;
     const target = this.drag ?? rest(box.readDensity, height, box.tops);
     const previous = box.bottom;
-    const acceleration = clamp((target - box.bottom) * (this.drag ? 500 : 90), -14000, 9000);
-    this.speed += (acceleration - this.speed * (this.drag ? 40 : this.lift ? 6.5 : 11)) * dt;
+    this.speed +=
+      (this.drag
+        ? clamp((target - box.bottom) * 500, -14000, 9000) - this.speed * 40
+        : spring(target - box.bottom, this.speed, !!this.lift, false)) * dt;
     box.bottom += this.speed * dt;
     const half = box.theirs[0] * box.scale * 0.5;
     for (let layer = 1; layer < layers.length; layer++) {
@@ -195,41 +249,28 @@ export class Motion {
         this.splash(layer, box.readX, half, this.speed);
         this.spin += (Math.random() < 0.5 ? -1 : 1) * Math.min(3.2, Math.abs(this.speed) / 260);
       }
-      this.displace(layer, box.bottom - surface, height, half);
+      displace(
+        this.waves,
+        this.target.view.width,
+        box.readX,
+        this.speed,
+        56,
+        layer,
+        box.bottom - surface,
+        height,
+        half,
+      );
     }
     this.spin += (-box.tilt * 70 - this.spin * 5) * dt;
     box.tilt += this.spin * dt;
-  }
-
-  private ripple() {
-    const { waves, currents } = this;
-    for (let layer = 1; layer < layers.length; layer++) {
-      const start = layer * samples;
-      const end = start + samples - 1;
-      for (let index = start; index <= end; index++) {
-        const neighbours = waves[Math.max(start, index - 1)]! + waves[Math.min(end, index + 1)]!;
-        currents[index] =
-          (currents[index]! + (neighbours - 2 * waves[index]!) * 0.24 - waves[index]! * 0.004) * damping[layer]!;
-      }
-      for (let index = start; index <= end; index++) waves[index] = clamp(waves[index]! + currents[index]!, -50, 70);
-    }
   }
 
   step(dt: number) {
     this.clock += dt;
     this.approach(dt);
     for (let substep = 0; substep < 4; substep++) this.integrate(dt / 4);
-    this.ripple();
-    this.ripple();
-    for (const drop of this.drops) {
-      drop.age += dt;
-      drop.vy += 1500 * dt;
-      drop.x += drop.vx * dt;
-      drop.y += drop.vy * dt;
-    }
-    this.drops = this.drops.filter(
-      (drop) => drop.age < 1.6 && !(drop.vy > 0 && drop.y > this.pose.tops[drop.layer]! + 4),
-    );
+    for (let i = 0; i < 2; i++) ripple(this.waves, this.currents, 0, -50, 70);
+    this.drops = fallDrops(this.drops, this.pose.tops, dt);
   }
 }
 

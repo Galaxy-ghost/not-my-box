@@ -357,3 +357,31 @@ test("a header after a report title is found, and a total row is no parcel", () 
   assert.equal(table.rows.length, 1);
   assert.match(table.refused.at(-1)!.reason, /total/);
 });
+
+test("pounds and ounces come from the same weight in any column order", () => {
+  const heads = ["Billed weight (lb)", "Actual weight (oz)", "Billed weight (oz)", "Actual weight (lb)"];
+  const cells = ["2", "10", "0", "0"];
+  for (const order of [
+    [0, 1, 2, 3],
+    [3, 2, 1, 0],
+    [1, 0, 3, 2],
+    [2, 1, 0, 3],
+  ]) {
+    const text = `Weight,Size,${order.map((i) => heads[i])},Amount\n1 lb,8x6x2,${order.map((i) => cells[i])},5`;
+    assert.equal(readTable(text, context).rows[0]?.charge.theirs.oz, 32);
+  }
+});
+
+test("a cost next to the adjustment is not the adjustment", () => {
+  for (const other of ["Additional insurance", "Additional handling", "Adjustment tax", "Adjustment description"]) {
+    const text = `Weight,Size,Billed weight,${other},Adjustment amount\n1 lb,8x6x2,2 lb,1.25,50`;
+    assert.equal(readTable(text, context).rows[0]?.charge.cents, 5000);
+  }
+});
+
+test("a weight written in whole grams lands on the ounce it was rounded from", () => {
+  for (const billed of ["1361 g", "1360.78 g", "1.361 kg"]) {
+    const table = readTable(`Weight,Size,Billed weight\n2 lb,4x2x2,${billed}`, context);
+    assert.equal(table.rows[0]?.charge.theirs.oz, 48);
+  }
+});

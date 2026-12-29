@@ -1,4 +1,4 @@
-import { checkCharge, sorted } from "./checks.ts";
+import { checkCharge, sorted, volume } from "./checks.ts";
 import type { Charge, Finding, Ruling, Strength } from "./types.ts";
 
 const rank: Record<Strength, number> = { proof: 0, strong: 1, hint: 2 };
@@ -35,12 +35,9 @@ function decide(charge: Charge, findings: Finding[]): Pick<Ruling, "verdict" | "
   const { size, sizeChanged, weight, weightChanged } = explanations(charge, findings);
   const sizeExplained = theirs.sides !== null && (!sizeChanged || !!size);
   const objections = findings.filter((f) => f.side === "yours" && f.strength !== "hint");
-  const sizeDisputed = objections.some(
-    // A size that is too small cannot raise the price, so it only counts beside a weight nothing explains.
-    (f) =>
-      part(f) === "size" &&
-      (f.id !== "cannot-contain" || (weightChanged && !weight && theirs.oz !== null && theirs.oz > yours.oz)),
-  );
+  // A reading smaller than the parcel cannot raise the price, so on its own it is no ground for a dispute.
+  const larger = theirs.sides !== null && volume(theirs.sides) > volume(yours.sides);
+  const sizeDisputed = objections.some((f) => part(f) === "size" && (f.id !== "cannot-contain" || larger));
   if (sizeDisputed) return { verdict: "dispute", fair: weight || theirs.oz === yours.oz ? "weight" : null };
   if (weightChanged && !weight && objections.some((f) => part(f) === "weight"))
     return { verdict: "dispute", fair: sizeExplained ? "size" : null };

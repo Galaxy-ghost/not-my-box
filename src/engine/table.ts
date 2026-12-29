@@ -91,13 +91,14 @@ const measures = [
 ] as const;
 
 const sellerWords = /\b(entered|old|original|declared|my|shipped)\b/;
-const carrierWords = /\b(actual|new|measured|billed|corrected|adjusted|carrier)\b/;
+const carrierWords = /\b(actual|new|measured|billed|corrected|adjusted|adjustment|adj|carrier)\b/;
 
-const extraWords = /\b(adjustment|adj|extra|additional|difference)\b/;
+const adjustmentWords = /\b(adjustment|adj)\b/;
+const extraWords = /\b(extra|additional|difference)\b/;
 
 /** When two columns mean the same thing, the clearer name wins. */
 function clarity(field: Field, words: string) {
-  if (field === "cents") return Number(extraWords.test(words));
+  if (field === "cents") return adjustmentWords.test(words) ? 2 : Number(extraWords.test(words));
   if (field.startsWith("theirs.")) return Number(/\b(billed|corrected|adjusted|new)\b/.test(words));
   return Number(field.startsWith("yours.") && sellerWords.test(words));
 }
@@ -107,14 +108,19 @@ function meaning(words: string): Field | undefined {
   if (/\bdate\b/.test(words)) return /\b(ship|shipped|shipping|shipment)\b/.test(words) ? "shipped" : "noticed";
   if (/\bservice\b/.test(words)) return "service";
   if (/^(?:(?:transaction|adjustment) )?type$/.test(words)) return "type";
-  if (/\b(adjustment|adj|charge)\b/.test(words) && /\b(id|number|code|reason|status)\b/.test(words)) return;
+  if (
+    /\b(adjustment|adj|charge)\b/.test(words) &&
+    /\b(id|number|code|reason|status|description|note|notes|comment|tax|category)\b/.test(words)
+  )
+    return;
   if (/\bcurrency\b/.test(words)) return "currency";
   const owner = sellerWords.test(words) ? "yours" : carrierWords.test(words) ? "theirs" : null;
   // A plain "Weight" next to a "Billed weight" is the seller's own.
   const measure = measures.find(([, pattern]) => pattern.test(words))?.[0];
   if (measure === "weight" && owner !== "theirs" && /\b(dim|dimensional|billable)\b/.test(words)) return;
   if (measure) return `${owner ?? "yours"}.${measure}`;
-  if (extraWords.test(words)) return "cents";
+  if (adjustmentWords.test(words) || /^(price )?difference$/.test(words)) return "cents";
+  if (extraWords.test(words) && /\b(amount|charge|cost|fee|postage)\b/.test(words)) return "cents";
   // "Shipping charge" and "New charge" are whole prices. Only the extra part belongs in a letter.
   if (
     /\b(amount|charge)\b/.test(words) &&
@@ -175,57 +181,59 @@ interface Column {
 }
 type Layout = Partial<Record<Field, Column>>;
 
-/** Pounds and ounces often sit in two columns. Dropping the second would lose up to 15 oz. */
-function freeField(field: Field | undefined, unit: Column["weightUnit"], layout: Layout) {
-  if (!field || !layout[field]) return field;
-  if (field !== "yours.weight" && field !== "theirs.weight") return;
-  const ounces: Field = field === "yours.weight" ? "yours.ounces" : "theirs.ounces";
-  if (layout[ounces]) return;
-  if (layout[field].weightUnit === "oz" && unit === "lb") {
-    layout[ounces] = layout[field];
-    return field;
-  }
-  if (layout[field].weightUnit === "lb" && unit === "oz") return ounces;
+interface Candidate extends Column {
+  field: Field;
+  /** The name without its unit. Pounds and ounces of one weight share it. */
+  stem: string;
+}
+
+function readHeader(header: string, index: number): Candidate | null {
+  const words = header
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  const field = meaning(words);
+  if (!field) return null;
+  const units = new Set(
+    words
+      .split(" ")
+      .map((word) => weightUnits.get(word))
+      .filter((unit) => unit !== undefined),
+  );
+  return {
+    field,
+    index,
+    header,
+    stem: words
+      .split(" ")
+      .filter((word) => word !== "in" && !weightUnits.has(word))
+      .join(" "),
+    clarity: clarity(field, words),
+    weightUnit: units.size === 1 ? units.values().next().value : undefined,
+    lengthUnit: headerLengthUnit(words),
+  };
 }
 
 function layoutFor(headers: string[]) {
   const layout: Layout = {};
-  const ignored: string[] = [];
-  headers.forEach((header, index) => {
-    const words = header
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim();
-    const units = new Set(
-      words
-        .split(" ")
-        .map((word) => weightUnits.get(word))
-        .filter((unit) => unit !== undefined),
-    );
-    const weightUnit = units.size === 1 ? units.values().next().value : undefined;
-    const wanted = meaning(words);
-    const taken = wanted && layout[wanted];
-    if (taken && clarity(wanted, words) > taken.clarity) {
-      const ounces = wanted.replace(/weight$/, "ounces") as Field;
-      for (const old of new Set([wanted, ounces])) {
-        if (layout[old]) ignored.push(layout[old].header);
-        delete layout[old];
-      }
-    }
-    const field = freeField(wanted, weightUnit, layout);
-    if (!field) {
-      ignored.push(header);
-      return;
-    }
-    layout[field] = {
-      index,
-      header,
-      clarity: clarity(field, words),
-      weightUnit,
-      lengthUnit: headerLengthUnit(words),
-    };
-  });
-  return { layout, ignored };
+  const candidates = headers.map(readHeader);
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const taken = layout[candidate.field];
+    if (!taken || candidate.clarity > taken.clarity) layout[candidate.field] = candidate;
+  }
+  // Pounds and ounces often sit in two columns. Dropping the second would lose up to 15 oz.
+  for (const owner of ["yours", "theirs"] as const) {
+    const first = candidates.find((c) => c && c === layout[`${owner}.weight`]);
+    if (first?.weightUnit !== "lb" && first?.weightUnit !== "oz") continue;
+    const other = first.weightUnit === "lb" ? "oz" : "lb";
+    const second = candidates.find((c) => c?.field === first.field && c.stem === first.stem && c.weightUnit === other);
+    if (!second) continue;
+    layout[`${owner}.weight`] = other === "oz" ? first : second;
+    layout[`${owner}.ounces`] = other === "oz" ? second : first;
+  }
+  const used = new Set(Object.values(layout).map((column) => column.index));
+  return { layout, ignored: headers.filter((_, index) => !used.has(index)) };
 }
 
 function findHeader(text: string) {
@@ -260,7 +268,13 @@ function weight(value: string, column: Column | undefined) {
   const match = /^(\d+(?:\.\d+)?|\.\d+)\s*([a-z]+)?$/i.exec(value);
   if (!match) return null;
   const unit = match[2] ? weightUnits.get(match[2].toLowerCase()) : column?.weightUnit;
-  return unit ? positive(toOunces(Number(match[1]), unit)) : null;
+  if (!unit) return null;
+  const oz = toOunces(Number(match[1]), unit);
+  if (unit === "oz" || unit === "lb") return positive(oz);
+  // 1361 g is 3 lb written in whole grams. Billing steps are whole ounces, so undo that rounding.
+  const lastDigit = 10 ** -(match[1]!.split(".")[1]?.length ?? 0);
+  const whole = Math.round(oz);
+  return positive(Math.abs(oz - whole) <= Math.min(0.25, toOunces(lastDigit / 2, unit)) ? whole : oz);
 }
 
 function readWeight(cells: string[], layout: Layout, owner: Owner) {

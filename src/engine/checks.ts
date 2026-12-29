@@ -11,7 +11,7 @@ function rounded([a, b, c]: Sides): Sides {
   return [Math.ceil(a), Math.ceil(b), Math.ceil(c)];
 }
 
-function volume([a, b, c]: Sides) {
+export function volume([a, b, c]: Sides) {
   return a * b * c;
 }
 

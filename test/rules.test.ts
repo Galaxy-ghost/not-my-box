@@ -417,7 +417,7 @@ test("fees require compatible length, volume, weight or handling on either side"
   );
 });
 
-test("a smaller reading needs a real gap and more billed weight to support a dispute", () => {
+test("a smaller reading needs a real gap and an impossible weight to support a dispute", () => {
   const small: Charge = {
     ...ground,
     yours: { ...ground.yours, sides: [10, 10, 10] },
@@ -431,7 +431,8 @@ test("a smaller reading needs a real gap and more billed weight to support a dis
   assert.equal(finding({ ...small, theirs: { oz: null, sides: [10, 10, 8.5] } }, "cannot-contain"), undefined);
   const heavy: Charge = { ...small, theirs: { oz: 20, sides: [10, 10, 8] } };
   assert.equal(finding(heavy, "cannot-contain")?.strength, "strong");
-  assert.equal(rule(heavy).verdict, "dispute");
+  assert.equal(rule(heavy).verdict, "ask");
+  assert.equal(rule({ ...heavy, theirs: { ...heavy.theirs, oz: 960 } }).verdict, "dispute");
   for (const shape of ["mailer", "tube"] as const) {
     const c = { ...heavy, yours: { ...heavy.yours, shape } };
     assert.equal(finding(c, "cannot-contain")?.strength, "hint");
@@ -531,4 +532,18 @@ test("a lower billed weight cannot justify an extra charge even if it matches a 
     assert.equal(result.verdict, "ask");
     assert.match(result.why, /or less/);
   }
+});
+
+test("a reading smaller than the parcel is a dispute only beside an impossible weight", () => {
+  const charge = (sides: [number, number, number], theirs: Charge["theirs"]): Charge => ({
+    ...ground,
+    carrier: "fedex",
+    service: null,
+    yours: { oz: 32, sides, shape: "box" },
+    theirs,
+  });
+  assert.equal(rule(charge([7, 5, 3], { oz: 48, sides: [6, 4, 3] })).verdict, "ask");
+  assert.equal(rule(charge([14, 10, 6], { oz: 80, sides: [11, 10, 6] })).verdict, "ask");
+  assert.equal(rule(charge([7, 5, 3], { oz: 480, sides: [6, 4, 3] })).verdict, "dispute");
+  assert.equal(rule(charge([30, 3, 3], { oz: null, sides: [12, 12, 12] })).verdict, "dispute");
 });

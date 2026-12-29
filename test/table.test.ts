@@ -161,7 +161,13 @@ test("a transaction report with no measurements yields refusals, not invented re
     table.refused.map((r) => r.line),
     [2, 3],
   );
-  assert.deepEqual(readTable("\uFEFF\r\n   ", context), { rows: [], refused: [], columns: {}, ignored: [] });
+  assert.deepEqual(readTable("\uFEFF\r\n   ", context), {
+    rows: [],
+    refused: [],
+    columns: {},
+    ignored: [],
+    unread: 0,
+  });
 });
 
 test("a full export keeps each of 5,000 parcels in order", () => {
@@ -327,4 +333,27 @@ test("a currency column or header cannot turn a foreign charge into dollars", ()
   );
   assert.equal(table.refused[0]?.line, 2);
   assert.equal(readTable(`${header},Amount (CHF)\n9,8x6x2,30,4.50`, context).refused.length, 1);
+});
+
+test("the clearer of two similar columns wins, whichever comes first", () => {
+  const heads = ["Weight", "Size", "Actual weight", "Billed weight", "Shipping charge", "Adjustment amount"];
+  const cells = ["9 oz", "8x6x4", "9 oz", "30 lb", "7.80", "360.00"];
+  for (const order of [heads, heads.toReversed()]) {
+    const table = readTable(
+      [order, order.map((head) => cells[heads.indexOf(head)])].map((r) => r.join("\t")).join("\n"),
+      context,
+    );
+    assert.equal(table.rows[0]?.charge.theirs.oz, 480);
+    assert.equal(table.rows[0]?.charge.cents, 36000);
+    assert.deepEqual(new Set(table.ignored), new Set(["Actual weight", "Shipping charge"]));
+  }
+});
+
+test("a header after a report title is found, and a total row is no parcel", () => {
+  const table = readTable(
+    "Report\nFrom December 1\n\nWeight,Size,Billed weight,Amount\n9 oz,8x6x4,30 lb,7.80\nGrand total,1x1x1,30 lb,7.80",
+    context,
+  );
+  assert.equal(table.rows.length, 1);
+  assert.match(table.refused.at(-1)!.reason, /total/);
 });

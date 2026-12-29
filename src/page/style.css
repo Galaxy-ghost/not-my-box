@@ -287,6 +287,10 @@ nav button[aria-pressed="true"] {
   cursor: grab;
   touch-action: none;
 }
+#hero:focus,
+#harbour:focus {
+  outline: 0;
+}
 #grab:active {
   cursor: grabbing;
 }

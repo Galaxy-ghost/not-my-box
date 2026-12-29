@@ -24,6 +24,8 @@ export interface Table {
   readonly refused: readonly Refused[];
   readonly columns: Readonly<Record<string, string>>;
   readonly ignored: readonly string[];
+  /** Rows after the limit. */
+  readonly unread: number;
 }
 
 interface RecordLine {
@@ -91,6 +93,15 @@ const measures = [
 const sellerWords = /\b(entered|old|original|declared|my|shipped)\b/;
 const carrierWords = /\b(actual|new|measured|billed|corrected|adjusted|carrier)\b/;
 
+const extraWords = /\b(adjustment|adj|extra|additional|difference)\b/;
+
+/** When two columns mean the same thing, the clearer name wins. */
+function clarity(field: Field, words: string) {
+  if (field === "cents") return Number(extraWords.test(words));
+  if (field.startsWith("theirs.")) return Number(/\b(billed|corrected|adjusted|new)\b/.test(words));
+  return Number(field.startsWith("yours.") && sellerWords.test(words));
+}
+
 function meaning(words: string): Field | undefined {
   if (/\btracking\b/.test(words)) return "tracking";
   if (/\bdate\b/.test(words)) return /\b(ship|shipped|shipping|shipment)\b/.test(words) ? "shipped" : "noticed";
@@ -103,10 +114,13 @@ function meaning(words: string): Field | undefined {
   const measure = measures.find(([, pattern]) => pattern.test(words))?.[0];
   if (measure === "weight" && owner !== "theirs" && /\b(dim|dimensional|billable)\b/.test(words)) return;
   if (measure) return `${owner ?? "yours"}.${measure}`;
-  if (/\b(amount|adjustment|adj|charge)\b/.test(words)) {
-    if (/\b(original|old|label)\b/.test(words)) return;
+  if (extraWords.test(words)) return "cents";
+  // "Shipping charge" and "New charge" are whole prices. Only the extra part belongs in a letter.
+  if (
+    /\b(amount|charge)\b/.test(words) &&
+    !/\b(original|old|label|shipping|postage|new|adjusted|corrected|billed|total|paid)\b/.test(words)
+  )
     return "cents";
-  }
   if (/\bcarrier\b/.test(words)) return "carrier";
 }
 
@@ -155,6 +169,7 @@ function headerLengthUnit(words: string) {
 interface Column {
   index: number;
   header: string;
+  clarity: number;
   weightUnit: Parameters<typeof toOunces>[1] | undefined;
   lengthUnit: LengthUnit | null;
 }
@@ -188,7 +203,16 @@ function layoutFor(headers: string[]) {
         .filter((unit) => unit !== undefined),
     );
     const weightUnit = units.size === 1 ? units.values().next().value : undefined;
-    const field = freeField(meaning(words), weightUnit, layout);
+    const wanted = meaning(words);
+    const taken = wanted && layout[wanted];
+    if (taken && clarity(wanted, words) > taken.clarity) {
+      const ounces = wanted.replace(/weight$/, "ounces") as Field;
+      for (const old of new Set([wanted, ounces])) {
+        if (layout[old]) ignored.push(layout[old].header);
+        delete layout[old];
+      }
+    }
+    const field = freeField(wanted, weightUnit, layout);
     if (!field) {
       ignored.push(header);
       return;
@@ -196,6 +220,7 @@ function layoutFor(headers: string[]) {
     layout[field] = {
       index,
       header,
+      clarity: clarity(field, words),
       weightUnit,
       lengthUnit: headerLengthUnit(words),
     };
@@ -208,8 +233,8 @@ function findHeader(text: string) {
   let score = -1;
   for (const separator of ["\t", ",", ";"]) {
     const lines = records(text, separator);
-    // The export may have a report title before the column names.
-    for (let i = 0; i < 2; i++) {
+    // The export may have a report title and dates before the column names.
+    for (let i = 0; i < 6; i++) {
       const header = lines.next().value;
       if (!header) break;
       const { layout, ignored } = layoutFor(header.cells);
@@ -363,6 +388,7 @@ function readRow({ cells, line }: RecordLine, layout: Layout, sign: number, cont
     return column ? (cells[column.index] ?? "") : "";
   }
 
+  if (cells.some((cell) => /^(grand |sub ?)?totals?:?$/i.test(cell))) return "This looks like a total, not a parcel.";
   const amount = get("cents");
   const paid = money(amount);
   const cents = paid && paid * sign;
@@ -420,24 +446,18 @@ export function readTable(text: string, context: TableContext, limit = Infinity)
   const refused: Refused[] = [];
   const input = text.replace(/^\uFEFF/, "");
   const match = findHeader(input);
-  if (!match) return { rows, refused, columns: {}, ignored: [] };
+  if (!match) return { rows, refused, columns: {}, ignored: [], unread: 0 };
   const { separator, header, layout, ignored } = match;
   const badUnit = Object.entries(layout).find(
     ([field, column]) => /\.(dimensions|length|width|height)$/.test(field) && column.lengthUnit === null,
   )?.[1];
   const columns = Object.fromEntries(Object.entries(layout).map(([field, column]) => [field, column.header]));
   const body: RecordLine[] = [];
+  let unread = 0;
   for (const record of records(input, separator)) {
     if (record.line <= header.line) continue;
-    if (body.length >= limit) {
-      refused.push({
-        line: record.line,
-        text: "",
-        reason: `Only the first ${limit.toLocaleString("en-US")} rows were read. Paste the remaining rows separately.`,
-      });
-      break;
-    }
-    body.push(record);
+    if (body.length < limit) body.push(record);
+    else unread++;
   }
   const amounts = layout.cents;
   const sign = chargeSign(amounts ? body.map(({ cells }) => money(cells[amounts.index] ?? "")) : []);
@@ -453,5 +473,5 @@ export function readTable(text: string, context: TableContext, limit = Infinity)
       refused.push({ line: record.line, text: record.text.slice(0, 120), reason: result });
     else rows.push(result);
   }
-  return { rows, refused, columns, ignored };
+  return { rows, refused, columns, ignored, unread };
 }

@@ -1,5 +1,16 @@
 import { element } from "../page/letter.ts";
-import { groups, guide, measurements, money, privacy, rowsWord, total } from "../words/month.ts";
+import {
+  columnNames,
+  groups,
+  guide,
+  leftOut,
+  measurements,
+  money,
+  privacy,
+  rowsWord,
+  total,
+  unreadRows,
+} from "../words/month.ts";
 import { byMoney, type Month, type Shipment } from "./plan.ts";
 
 function escapeText(value: string) {
@@ -15,7 +26,9 @@ export function writeList(
   const list = element("list");
   const visible = new Set(month.visible);
   const rows = new Map(month.rows.map((r) => [r.line, r]));
-  const parts = [`<h2 id="listHead">${rowsWord(rows.size)}</h2><p>Most money first in each group.</p>`];
+  const parts = [
+    `<h2 id="listHead">${rowsWord(rows.size)}</h2><p>Most money first in each group. ${escapeText(columnNames(month))}</p>`,
+  ];
   for (const [verdict, title] of groups) {
     const group = month.rows.filter((row) => row.verdict === verdict).sort(byMoney);
     if (!group.length) continue;
@@ -32,8 +45,10 @@ export function writeList(
     }
     parts.push("</tbody></table>");
   }
+  if (leftOut(month)) parts.push(`<h3 id="left" tabindex="-1">${leftOut(month)}</h3>`);
+  if (month.unread) parts.push(`<p>${unreadRows(month)}</p>`);
   if (month.refused.length) {
-    parts.push(`<h3 id="left" tabindex="-1">Left out: ${rowsWord(month.refused.length)}</h3>
+    parts.push(`
  <table aria-labelledby="left"><thead><tr><th>Line</th><th>What it said</th><th>Why it was left out</th></tr></thead><tbody>`);
     for (const row of month.refused)
       parts.push(

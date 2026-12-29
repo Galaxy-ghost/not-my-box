@@ -287,7 +287,10 @@ export function singlePage(paint: ReturnType<typeof painter>) {
     if (!row) {
       const name = location.hash.slice(1);
       if (!initialized) load(Object.hasOwn(examples(today()), name) || name === "mine" ? name : "copper");
-      else update("resize");
+      else {
+        update("resize");
+        hero.focus({ preventScroll: true });
+      }
       initialized = true;
       return;
     }

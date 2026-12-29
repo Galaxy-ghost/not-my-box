@@ -6,13 +6,14 @@ import {
   copyAll,
   copyLabel,
   csv,
+  leftOut,
   limitNotice,
   money,
-  rowsWord,
   sampleLabel,
   saved,
   slipLocation,
   slipNumbers,
+  sourceColumns,
 } from "../words/month.ts";
 import { writeList } from "./list.ts";
 import { type Box, Harbour } from "./motion.ts";
@@ -184,7 +185,12 @@ export function monthPage(paint: ReturnType<typeof painter>, open: (row: Shipmen
       fillSlip(box);
       if (focus && box.flag) (stops.children[at] as HTMLElement).focus({ preventScroll: true });
       else if (focus) btn("openBox").focus({ preventScroll: true });
-    } else if (focus) (btn("go").hidden ? btn("csv") : btn("go")).focus({ preventScroll: true });
+    } else if (focus) {
+      const target = btn("go").hidden ? btn("csv") : btn("go");
+      target.focus({ preventScroll: true });
+      // The words stay hidden until the camera is back up.
+      if (document.activeElement !== target) hero.focus({ preventScroll: true });
+    }
     wake();
   }
   function step(by: number) {
@@ -198,7 +204,7 @@ export function monthPage(paint: ReturnType<typeof painter>, open: (row: Shipmen
     const ok = await clipboard(row ? row.letter! : copyAll(month));
     if (current !== month) return;
     const rows = row ? [row] : month.disputes;
-    const message = ok ? copiedLabel(rows.length) : blocked;
+    const message = ok ? copiedLabel(rows.map((item) => item.letter!)) : blocked;
     told.textContent = message;
     if (ok) {
       for (const item of rows) copied.add(item);
@@ -285,13 +291,16 @@ export function monthPage(paint: ReturnType<typeof painter>, open: (row: Shipmen
       all.hidden = !month.disputes.length;
       btn("go").hidden = !month.visible.some((r) => r.verdict === "dispute");
       btn("go").textContent = month.disputes.length === 1 ? "Go to it" : "Go through them";
-      element("sampleLabel").textContent = sample ? sampleLabel : "";
+      element("sampleLabel").textContent = sample ? sampleLabel : sourceColumns(month);
+      element("yourTable").textContent = sample ? "Paste your own table" : "Check the columns";
+      element("anywhere").hidden = !sample;
       element("limit").textContent = limitNotice(month);
       element("limit").hidden = month.rows.length === month.visible.length;
-      element("refusals").hidden = !month.refused.length;
-      element("refusals").textContent = `${rowsWord(month.refused.length)} left out`;
+      element("refusals").textContent = leftOut(month);
+      element("refusals").hidden = !leftOut(month);
     }
     layout(!!data, !!data);
+    hero.focus({ preventScroll: true });
   }
   function hide() {
     pause();

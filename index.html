@@ -30,7 +30,7 @@
   </nav>
 </header>
 <main>
-  <section id="hero">
+  <section id="hero" tabindex="-1" aria-label="One box">
     <canvas id="sea" aria-hidden="true"></canvas>
     <form id="say" autocomplete="off">
       <p>I shipped a <span class="nb"><input id="weight" aria-label="Weight you shipped" inputmode="decimal"> <select id="unit" aria-label="Your weight unit"><option>oz</option><option>lb</option></select></span> <select id="shape" aria-label="Parcel type"><option>box</option><option>mailer</option><option>tube</option></select>,
@@ -106,8 +106,8 @@
   </nav>
  </header>
  <main>
-  <section id="harbour" aria-label="Your month">
-   <div id="sky"><span id="sampleLabel"></span> <button class="lnk" id="yourTable" type="button">Paste your own table</button><span class="dk"> anywhere on this page.</span></div>
+  <section id="harbour" tabindex="-1" aria-label="Your month">
+   <div id="sky"><span id="sampleLabel"></span> <button class="lnk" id="yourTable" type="button">Paste your own table</button><span class="dk" id="anywhere"> anywhere on this page.</span></div>
    <div id="labels" aria-hidden="true"></div>
    <div id="words"><div id="summary">
     <h2 id="headline">Your month</h2>

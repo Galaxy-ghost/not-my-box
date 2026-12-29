@@ -31,7 +31,7 @@ export function billed({ rows, disputes, questions, fair, missing }: Month, rais
   const lines = [];
   if (!disputes.length) lines.push("Nothing here proves them wrong.");
   else if (charged !== null) {
-    lines.push(`They took ${money(charged)} after you paid.`);
+    lines.push(`The charges come to ${money(charged)}.`);
     if (contested !== null) lines.push(`The numbers do not hold for ${money(contested)} of it.`);
   }
   if (questions)
@@ -97,20 +97,37 @@ export function csv({ rows, refused }: Month) {
     .join("\r\n");
 }
 
+/** Two similar columns can turn every ruling around, so the page names the ones it used. */
+export function sourceColumns({ columns }: Month) {
+  const quoted = (field: string) => columns[field] && `\u201c${columns[field]}\u201d`;
+  const weight = quoted("theirs.weight");
+  const size = quoted("theirs.dimensions") ?? quoted("theirs.length");
+  const read = weight ? `The billed weight is your column ${weight}` : `The recorded size is your column ${size}`;
+  const charge = quoted("cents");
+  return charge ? `${read}. The charge is ${charge}.` : `${read}. No column names the extra charge.`;
+}
+export const leftOut = ({ refused, unread }: Month) =>
+  refused.length + unread ? `${rowsWord(refused.length + unread)} left out` : "";
+export const unreadRows = ({ rows, refused, unread }: Month) =>
+  `${rowsWord(unread)} after the first ${number.format(rows.length + refused.length)} ${unread === 1 ? "was" : "were"} not read. Paste ${unread === 1 ? "it" : "them"} separately.`;
+
 export const exampleTable = "Weight\tSize\tBilled weight\tAmount\n9 oz\t8x6x4\t30 lb\t31.40";
 export const sampleLabel = "A sample month. These numbers are invented.";
-export function columns({ columns, ignored, rows, refused }: Month) {
-  const understood = Object.values(columns);
-  if (!understood.length) return "No column names were recognized. Include the header row, like this.";
-  const messages = [`Understood: ${understood.join(", ")}.`];
-  if (ignored.length) messages.push(`Ignored: ${ignored.join(", ")}.`);
+export function columnNames({ columns, ignored }: Month) {
+  const understood = `Understood: ${Object.values(columns).join(", ")}.`;
+  return ignored.length ? `${understood} Ignored: ${ignored.join(", ")}.` : understood;
+}
+export function columns(month: Month) {
+  const { columns, rows, refused } = month;
+  if (!Object.keys(columns).length) return "No column names were recognized. Include the header row, like this.";
+  const messages = [columnNames(month)];
   if (!rows.length)
     messages.push(
       refused.length
         ? `No rows could be read. Line ${refused[0]!.line}: ${refused[0]!.reason}`
         : "Include the rows below the header.",
     );
-  else messages.push(`${rowsWord(rows.length)} ready.`, refused.length ? `${rowsWord(refused.length)} left out.` : "");
+  else messages.push(`${rowsWord(rows.length)} ready.`, leftOut(month) && `${leftOut(month)}.`);
   return messages.join(" ");
 }
 export function limitNotice({ visible, rows }: Month) {
@@ -130,7 +147,10 @@ export const privacy =
   "The page shows what the numbers imply. It cannot know what happened to the parcels. Nothing you paste leaves this page.";
 export const copyLabel = (count: number) =>
   count === 1 ? "Copy the letter" : count === 2 ? "Copy both letters" : `Copy all ${number.format(count)} letters`;
-export const copiedLabel = (count: number) => (count === 1 ? "Copied" : `${number.format(count)} letters copied`);
+export function copiedLabel(letters: readonly string[]) {
+  const copied = letters.length === 1 ? "Copied" : `${number.format(letters.length)} letters copied`;
+  return letters.some((letter) => letter.includes("[")) ? `${copied}. Fill in the [brackets]` : copied;
+}
 export function slipLocation(row: Shipment, rank: number, count: number, copied: boolean) {
   return `Row ${row.line}${rank < 0 ? "" : `, ${rank + 1} of ${count} to contest`}${row.tracking ? ` · ${row.tracking}` : ""}${copied ? ". Letter copied" : ""}`;
 }

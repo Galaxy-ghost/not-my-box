@@ -1,6 +1,6 @@
 import { formatWeight, ouncesPerPound } from "../engine/units.ts";
 import type { Month, Shipment } from "../month/plan.ts";
-import { densityText, sizeText } from "../sea/scene.ts";
+import { densityText, layerOf, sizeText } from "../sea/scene.ts";
 import { carrierNames } from "./verdict.ts";
 
 const number = new Intl.NumberFormat("en-US");
@@ -19,7 +19,7 @@ export function shipped({ rows, floating }: Month) {
   const count = number.format(rows.length);
   return {
     headline: `You shipped ${count}.`,
-    summary: `At the weights you typed, ${floating === rows.length ? "every one of them floats" : `${number.format(floating)} of them float`}.`,
+    summary: `At the weights you typed, ${floating === rows.length ? "every one of them floats" : `${number.format(floating)} of them ${floating === 1 ? "floats" : "float"}`}.`,
   };
 }
 
@@ -50,7 +50,7 @@ export function measurements({ charge: { carrier, yours, theirs }, billedDensity
     shipped: `${formatWeight(yours.oz)}, ${sizeText(yours.sides)} in`,
     read,
     carrier: carrierNames[carrier],
-    density: theirs.oz && billedDensity >= 1 ? ` That is ${densityText(billedDensity)}.` : "",
+    density: theirs.oz && layerOf(billedDensity) > 1 ? ` That is ${densityText(billedDensity)}.` : "",
   };
 }
 
@@ -66,7 +66,18 @@ function cell(value: string | number | null | undefined) {
 }
 export function csv({ rows, refused }: Month) {
   return [
-    ["row", "tracking", "carrier", "shipped oz", "shipped in", "billed oz", "billed in", "amount", "ruling", "why"],
+    [
+      "row",
+      "tracking",
+      "carrier",
+      "shipped weight oz",
+      "shipped size in",
+      "billed weight oz",
+      "billed size in",
+      "amount",
+      "ruling",
+      "why",
+    ],
     ...rows.map(({ line, tracking, charge: { carrier, yours, theirs, cents }, words }) => [
       line,
       tracking,
@@ -84,3 +95,55 @@ export function csv({ rows, refused }: Month) {
     .map((row) => row.map(cell).join(","))
     .join("\r\n");
 }
+
+export const exampleTable = "Weight\tSize\tBilled weight\tAmount\n9 oz\t8x6x4\t30 lb\t31.40";
+export const sampleLabel = "A sample month. These numbers are invented.";
+export function columns({ columns, ignored, rows, refused }: Month) {
+  const understood = Object.values(columns);
+  if (!understood.length) return "No column names were recognized. Include the header row, like this.";
+  const messages = [`Understood: ${understood.join(", ")}.`];
+  if (ignored.length) messages.push(`Ignored: ${ignored.join(", ")}.`);
+  if (!rows.length)
+    messages.push(
+      refused.length
+        ? `No rows could be read. Line ${refused[0]!.line}: ${refused[0]!.reason}`
+        : "Include the rows below the header.",
+    );
+  else messages.push(`${rowsWord(rows.length)} ready.`, refused.length ? `${rowsWord(refused.length)} left out.` : "");
+  return messages.join(" ");
+}
+export function limitNotice({ visible, rows }: Month) {
+  return visible.length === rows.length
+    ? ""
+    : `Showing the ${number.format(visible.length)} largest. The list has all ${number.format(rows.length)}.`;
+}
+export const groups = [
+  ["dispute", "Contest"],
+  ["ask", "Ask for a second look"],
+  ["different-question", "Not about weight"],
+  ["pay", "Pay"],
+] as const;
+export const guide =
+  "A flag marks each box to contest. The taller the pole, the more money. Each layer shows its density in grams per cubic centimetre. If the carrier gave only a size, the box keeps your weight.";
+export const privacy =
+  "The page shows what the numbers imply. It cannot know what happened to the parcels. Nothing you paste leaves this page.";
+export const copyLabel = (count: number) =>
+  count === 1 ? "Copy the letter" : count === 2 ? "Copy both letters" : `Copy all ${number.format(count)} letters`;
+export const copiedLabel = (count: number) => (count === 1 ? "Copied" : `${number.format(count)} letters copied`);
+export function slipLocation(row: Shipment, rank: number, count: number, copied: boolean) {
+  return `Row ${row.line}${rank < 0 ? "" : `, ${rank + 1} of ${count} to contest`}${row.tracking ? ` · ${row.tracking}` : ""}${copied ? ". Letter copied" : ""}`;
+}
+export function slipNumbers(row: Shipment) {
+  const m = measurements(row);
+  return {
+    start: "You shipped ",
+    shipped: m.shipped,
+    carrier: `${m.carrier} read `,
+    read: m.read,
+    end: `.${m.density}`,
+  };
+}
+export const blocked = "Copying was blocked.";
+export const letGo = { headline: "Let go.", summary: "Drop your table here." };
+export const fileError = "The file could not be read. Paste the rows here.";
+export const saved = "Rulings saved as a CSV file.";

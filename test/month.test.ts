@@ -39,8 +39,13 @@ test("CSV preserves quotes and commas, neutralizes formula prefixes and leaves m
   const tracking = ['"a, ""b"""', "=1", "+2", "-3", "@4"];
   const month = readMonth([header, ...tracking.map((id) => `${id}\t${dispute}\t`)].join("\n"), context);
   const output = csv(month);
-  assert.match(output, /^2,"a, ""b""",USPS,9,8 x 6 x 4,480,,,Contest it\.,"Under USPS/m);
-  for (const id of tracking.slice(1)) assert.ok(output.includes(`,'${id},`));
+  const roundTrip = readTable(output, context);
+  assert.deepEqual(roundTrip.refused, []);
+  assert.deepEqual(
+    roundTrip.rows.map((r) => r.tracking),
+    ['a, "b"', "'=1", "'+2", "'-3", "'@4"],
+  );
+  assert.ok(roundTrip.rows.every((r) => r.charge.cents === null));
   assert.equal(billed(month, month.disputes).summary, "5 rows have no amount.");
 });
 

@@ -52,8 +52,9 @@ export function numberValue(raw: string) {
 }
 
 export function invalidNumbers(input: Sentences) {
-  const values = [input.weight, input.readWeight, input.fee, ...input.size, ...input.readSize];
+  const values = [input.weight, input.readWeight, ...input.size, ...input.readSize];
   return (
+    (!!input.fee && !numberValue(input.fee) && !/^0+(?:\.0*)?$/.test(input.fee.trim())) ||
     values.some((value) => value && !numberValue(value)) ||
     [...input.size, ...input.readSize].some((value) => numberValue(value) > 1000) ||
     toOunces(numberValue(input.weight), input.unit) > 10000 * ouncesPerPound ||
@@ -79,6 +80,6 @@ export function readSentences(input: Sentences, details: Details): Charge | null
     carrier: input.carrier,
     yours: { oz: toOunces(weight, input.unit), shape: input.shape, sides: size },
     theirs: { oz: readWeight ? toOunces(readWeight, input.readUnit) : null, sides: readSize },
-    cents: fee ? Math.round(fee * 100) : null,
+    cents: input.fee ? Math.round(fee * 100) : null,
   };
 }

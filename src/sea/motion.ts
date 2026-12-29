@@ -4,7 +4,7 @@ import { clamp, density, layers, projection, rest, type Scene, turnedAngle, weig
 export const samples = 256;
 const damping = [0, 0.988, 0.9, 0.95, 0.95, 0.968, 0.968, 0.94, 0.968, 0.94];
 const ease = (value: number) => (value < 0.5 ? 2 * value * value : 1 - (-2 * value + 2) ** 2 / 2);
-const mix = (from: number, to: number, fraction: number) => from + (to - from) * fraction;
+export const mix = (from: number, to: number, fraction: number) => from + (to - from) * fraction;
 function blendSides(from: Sides, to: Sides, fraction: number): Sides {
   return [mix(from[0], to[0], fraction), mix(from[1], to[1], fraction), mix(from[2], to[2], fraction)];
 }

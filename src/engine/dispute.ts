@@ -81,12 +81,16 @@ const evidenceNames: Record<Evidence, string> = {
   sameItemBefore: "a record of an earlier shipment of the same item",
 };
 
+export function evidenceSentence(evidence: readonly Evidence[]) {
+  if (!evidence.length) return "";
+  return `I can provide ${new Intl.ListFormat("en-US").format(evidence.map((item) => evidenceNames[item]))}.`;
+}
+
 function facts({ yours, theirs, evidence }: Charge) {
   const statements = [`My ${yours.shape} weighed ${formatWeight(yours.oz)} and measured ${formatSides(yours.sides)}.`];
   if (theirs.sides) statements.push(`The recorded size was ${formatSides(theirs.sides)}.`);
   if (theirs.oz !== null) statements.push(`I was billed for ${formatWeight(theirs.oz)}.`);
-  if (evidence.length)
-    statements.push(`I can provide ${new Intl.ListFormat("en-US").format(evidence.map((e) => evidenceNames[e]))}.`);
+  if (evidence.length) statements.push(evidenceSentence(evidence));
   return statements;
 }
 

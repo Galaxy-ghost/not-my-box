@@ -1,4 +1,4 @@
-import { disputeText } from "../engine/dispute.ts";
+import { disputeText, evidenceSentence } from "../engine/dispute.ts";
 import data from "../engine/rules.json" with { type: "json" };
 import { ruleAt, ruleDate } from "../engine/rules.ts";
 import type { Charge, Evidence, Ruling } from "../engine/types.ts";
@@ -117,12 +117,6 @@ export function strata(last: number) {
   }
 }
 
-const evidenceNames: Record<Evidence, string> = {
-  receipt: "the receipt",
-  scalePhoto: "a photo of the parcel on the scale",
-  tapePhoto: "a photo showing the measurements",
-  sameItemBefore: "a record of an earlier shipment of the same item",
-};
 let previousEvidence = "";
 let generated = "";
 export function letter(charge: Charge, ruling: Ruling, fresh: boolean) {
@@ -131,9 +125,7 @@ export function letter(charge: Charge, ruling: Ruling, fresh: boolean) {
   element("draft").hidden = !text;
   element("next").hidden = !!text;
   if (text) {
-    const sentence = charge.evidence.length
-      ? `I can provide ${new Intl.ListFormat("en-US").format(charge.evidence.map((name) => evidenceNames[name]))}.`
-      : "";
+    const sentence = evidenceSentence(charge.evidence);
     const draft = sentence && !text.includes(sentence) ? `${text} ${sentence}` : text;
     if (fresh || body.value === generated) body.value = draft;
     else if (previousEvidence && body.value.includes(previousEvidence))

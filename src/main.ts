@@ -181,7 +181,11 @@ for (const id of ["route", "evidence", "identifiers"]) {
     update("details");
   });
 }
-body.addEventListener("input", grow);
+body.addEventListener("input", () => {
+  if (!example) return grow();
+  personalize(null);
+  update("details");
+});
 
 let offset = 0;
 grab.addEventListener("pointerdown", (event) => {

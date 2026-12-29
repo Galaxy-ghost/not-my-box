@@ -62,7 +62,7 @@
       "assumed": ["box 14x10x6"],
       "expect": {
         "ruling": "dispute",
-        "has": ["neighbour", "no-route"],
+        "has": ["no-route"],
         "not": ["density", "dimensional"]
       }
     },
@@ -104,7 +104,7 @@
       "assumed": ["billed 17 oz", "Ground Advantage, nobody sends a third of an ounce by Priority Mail"],
       "expect": {
         "ruling": "dispute",
-        "has": ["neighbour", "no-route"],
+        "has": ["no-route"],
         "not": ["rounding"]
       },
       "service": "ground-advantage"
@@ -191,7 +191,7 @@
       "expect": {
         "ruling": "different-question",
         "has": ["flat-fee"],
-        "not": ["density", "neighbour"]
+        "not": ["density"]
       }
     },
     {

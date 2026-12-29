@@ -34,7 +34,7 @@ test("an eBay sheet keeps tracking numbers as text and gives the engine enough f
       theirs: { oz: 960, sides: null },
       cents: 2700,
       shipped: null,
-      noticed: context.today,
+      noticed: null,
       evidence: [],
     },
   });
@@ -89,7 +89,7 @@ test("US dates, leap years and impossible dates in a semicolon export", () => {
     rows.map(({ charge }) => [charge.shipped, charge.noticed]),
     [
       ["2024-02-29", "2026-03-04"],
-      [null, context.today],
+      [null, null],
       ["2026-12-15", "2026-12-18"],
     ],
   );
@@ -204,4 +204,117 @@ test("an export that writes every charge as money out still reads them as charge
     [1250, 50],
   );
   assert.equal(table.refused[0]?.reason, "This one is a refund.");
+});
+
+const header = "Weight (oz),Dimensions,Billed weight (oz)";
+test("length units convert to thousandths of an inch and unknown units refuse the row", () => {
+  for (const [unit, n] of [
+    ["mm", 330.2],
+    ["cm", 33.02],
+    ["m", 0.3302],
+    ["ft", 13 / 12],
+  ]) {
+    const t = readTable(`Weight (oz),Dimensions (${unit}),Billed weight (oz)\n9,${n}x${n}x${n},30`, context);
+    assert.deepEqual(t.rows[0]?.charge.yours.sides, [13, 13, 13]);
+  }
+  const feet = readTable("Weight (oz),Length (ft),Width (ft),Height (ft),Billed weight (oz)\n9,1,1,1,30", context);
+  assert.deepEqual(feet.rows[0]?.charge.yours.sides, [12, 12, 12]);
+  for (const unit of ["yd", "km", "furlongs"]) {
+    const t = readTable(`Weight (oz),Dimensions (${unit}),Billed weight (oz)\n9,3x2x1,30`, context);
+    assert.equal(t.refused.length, 1);
+  }
+});
+
+test("duplicate pound and ounce totals count once, with either column first", () => {
+  for (const [units, values, invalid] of [
+    ["Weight (lb),Weight (oz)", "2,32", "2,31"],
+    ["Weight (oz),Weight (lb)", "32,2", "31,2"],
+  ]) {
+    const t = readTable(`${units},Dimensions,Billed weight (lb)\n${values},8x6x2,5\n${invalid},8x6x2,5`, context);
+    assert.deepEqual(
+      t.rows.map((r) => r.charge.yours.oz),
+      [32],
+    );
+    assert.equal(t.refused[0]?.line, 3);
+  }
+});
+
+test("ignore identifiers, old amounts and derived weights in either order", () => {
+  for (const field of [
+    "Adjustment ID",
+    "Charge number",
+    "Charge code",
+    "Adjustment reason",
+    "Charge status",
+    "Original amount",
+    "Old amount",
+    "Label amount",
+  ]) {
+    const t = readTable(`${field},${header},Adjustment amount\n123456789,9,8x6x2,30,4.50`, context);
+    assert.equal(t.rows[0]?.charge.cents, 450);
+  }
+  for (const field of ["Dim weight", "Dimensional weight", "Billable weight", "Original billable weight"]) {
+    const t = readTable(`${field} (lb),Weight (lb),Dimensions,Adjusted weight (lb)\n16,2,8x6x2,30`, context);
+    assert.equal(t.rows[0]?.charge.yours.oz, 32);
+    assert.equal(t.rows[0]?.charge.theirs.oz, 480);
+  }
+});
+
+test("read USD in either position and refuse unreadable or foreign amounts", () => {
+  const t = readTable(
+    [
+      `${header},Amount`,
+      ...["USD 4.50", "4.50 USD", "€4.50", "CAD 4.50", "4.505", "unknown"].map((amount) => `9,8x6x2,30,${amount}`),
+    ].join("\n"),
+    context,
+  );
+  assert.deepEqual(
+    t.rows.map((r) => r.charge.cents),
+    [450, 450],
+  );
+  assert.equal(t.refused.length, 4);
+});
+
+test("keep the written day in timestamps, month names and unambiguous day-first dates", () => {
+  const t = readTable(
+    [
+      `${header},Date`,
+      ...[
+        "2026-11-01 10:22",
+        "2026-11-01T23:22:00-04:00",
+        '"Nov 1, 2026"',
+        "1 Nov 2026",
+        "25/11/2026",
+        "unreadable",
+      ].map((date) => `9,8x6x2,30,${date}`),
+    ].join("\n"),
+    context,
+  );
+  assert.deepEqual(
+    t.rows.map((r) => r.charge.noticed),
+    ["2026-11-01", "2026-11-01", "2026-11-01", "2026-11-01", "2026-11-25", null],
+  );
+});
+
+test("use carriers named in services and refuse unsupported carriers", () => {
+  const t = readTable(`${header},Service\n9,8x6x2,30,UPS Ground\n9,8x6x2,30,FedEx Home Delivery`, context);
+  assert.deepEqual(
+    t.rows.map((r) => r.charge.carrier),
+    ["ups", "fedex"],
+  );
+  const named = readTable(`${header},Carrier\n9,8x6x2,30,DHL\n9,8x6x2,30,United Parcel Service`, context);
+  assert.equal(named.refused[0]?.line, 2);
+  assert.equal(named.rows[0]?.charge.carrier, "ups");
+});
+
+test("a partial or unreadable measured size cannot disappear behind a weight", () => {
+  const t = readTable(
+    `${header},Billed length,Billed width,Billed height\n9,8x6x2,30,96,16,\n9,8x6x2,30,ninety,16,15\n9,8x6x2,30,,,`,
+    context,
+  );
+  assert.deepEqual(
+    t.refused.map((r) => r.line),
+    [2, 3],
+  );
+  assert.equal(t.rows[0]?.line, 4);
 });

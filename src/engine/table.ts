@@ -70,7 +70,7 @@ function* records(text: string, separator: string): Generator<RecordLine, void> 
 
 type Owner = "yours" | "theirs";
 type Field =
-  | `${Owner}.${"weight" | "dimensions" | "length" | "width" | "height"}`
+  | `${Owner}.${"weight" | "ounces" | "dimensions" | "length" | "width" | "height"}`
   | "tracking"
   | "carrier"
   | "service"
@@ -78,6 +78,14 @@ type Field =
   | "noticed"
   | "cents"
   | "type";
+
+const measures = [
+  ["weight", /\b(weight|wt)\b/],
+  ["dimensions", /\b(dimensions?|dims|size)\b/],
+  ["length", /\blength\b/],
+  ["width", /\bwidth\b/],
+  ["height", /\bheight\b/],
+] as const;
 
 function meaning(words: string): Field | undefined {
   if (/\btracking\b/.test(words)) return "tracking";
@@ -89,14 +97,10 @@ function meaning(words: string): Field | undefined {
     : /\b(actual|new|measured|billed|corrected|carrier)\b/.test(words)
       ? "theirs"
       : null;
-  if (owner) {
-    if (/\b(weight|wt)\b/.test(words)) return `${owner}.weight`;
-    if (/\b(dimensions?|dims|size)\b/.test(words)) return `${owner}.dimensions`;
-    if (/\blength\b/.test(words)) return `${owner}.length`;
-    if (/\bwidth\b/.test(words)) return `${owner}.width`;
-    if (/\bheight\b/.test(words)) return `${owner}.height`;
-  }
-  if (/\b(amount|adjustment|charge)\b/.test(words)) return "cents";
+  // A plain "Weight" next to a "Billed weight" is the seller's own.
+  const measure = measures.find(([, pattern]) => pattern.test(words))?.[0];
+  if (measure) return `${owner ?? "yours"}.${measure}`;
+  if (/\b(amount|adjustment|adj|charge)\b/.test(words)) return "cents";
   if (/\bcarrier\b/.test(words)) return "carrier";
 }
 
@@ -124,6 +128,14 @@ interface Column {
 }
 type Layout = Partial<Record<Field, Column>>;
 
+/** Pounds and ounces often sit in two columns. Dropping the second would lose up to 15 oz. */
+function freeField(field: Field | undefined, unit: Column["weightUnit"], layout: Layout) {
+  if (!field || !layout[field]) return field;
+  if (field !== "yours.weight" && field !== "theirs.weight") return;
+  const ounces: Field = field === "yours.weight" ? "yours.ounces" : "theirs.ounces";
+  return layout[field].weightUnit === "lb" && unit === "oz" && !layout[ounces] ? ounces : undefined;
+}
+
 function layoutFor(headers: string[]) {
   const layout: Layout = {};
   const ignored: string[] = [];
@@ -132,21 +144,22 @@ function layoutFor(headers: string[]) {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, " ")
       .trim();
-    const field = meaning(words);
-    if (!field || layout[field]) {
-      ignored.push(header);
-      return;
-    }
     const units = new Set(
       words
         .split(" ")
         .map((word) => weightUnits.get(word))
         .filter((unit) => unit !== undefined),
     );
+    const weightUnit = units.size === 1 ? units.values().next().value : undefined;
+    const field = freeField(meaning(words), weightUnit, layout);
+    if (!field) {
+      ignored.push(header);
+      return;
+    }
     layout[field] = {
       index,
       header,
-      weightUnit: units.size === 1 ? units.values().next().value : undefined,
+      weightUnit,
       lengthUnit: /\b(cm|centimet(?:er|re)s?)\b/.test(words) ? "cm" : "in",
     };
   });
@@ -186,6 +199,18 @@ function weight(value: string, column: Column | undefined) {
   if (!match) return null;
   const unit = match[2] ? weightUnits.get(match[2].toLowerCase()) : column?.weightUnit;
   return unit ? positive(toOunces(Number(match[1]), unit)) : null;
+}
+
+function readWeight(cells: string[], layout: Layout, owner: Owner) {
+  const column = layout[`${owner}.weight`];
+  const extra = layout[`${owner}.ounces`];
+  const value = (column && cells[column.index]) ?? "";
+  if (!extra) return { given: value !== "", oz: weight(value, column) };
+  const ounces = cells[extra.index] ?? "";
+  const parts = [weight(value || "0 lb", column), weight(ounces || "0 oz", extra)];
+  const readable = [value, ounces].every((cell, i) => Number(cell) === 0 || parts[i] !== null);
+  const total = (parts[0] ?? 0) + (parts[1] ?? 0);
+  return { given: value !== "" || ounces !== "", oz: readable ? positive(total) : null };
 }
 
 function length(value: string, unit: "in" | "cm") {
@@ -241,27 +266,34 @@ function service(value: string): Service | null {
   return null;
 }
 
-function readRow({ cells, line }: RecordLine, layout: Layout, context: TableContext): Row | string {
+/** Some exports show a charge as money out, with a minus sign. The commoner sign is the charge. */
+function chargeSign(amounts: readonly (number | null)[]) {
+  const signs = amounts.map((cents) => Math.sign(cents ?? 0));
+  return signs.reduce((sum, sign) => sum + sign, 0) < 0 ? -1 : 1;
+}
+
+function readRow({ cells, line }: RecordLine, layout: Layout, sign: number, context: TableContext): Row | string {
   function get(field: Field) {
     const column = layout[field];
     return column ? (cells[column.index] ?? "") : "";
   }
 
   const amount = get("cents");
-  const cents = money(amount);
+  const paid = money(amount);
+  const cents = paid && paid * sign;
   if ((cents !== null && cents < 0) || /\b(refund|credit)\b/i.test(`${get("type")} ${amount}`)) {
     return "This one is a refund.";
   }
-  const oz = weight(get("yours.weight"), layout["yours.weight"]);
+  const { oz } = readWeight(cells, layout, "yours");
   if (oz === null) return "Enter your weight with a unit such as oz or lb.";
   const sides = dimensions(cells, layout, "yours");
   if (!sides) return "Enter your box dimensions as length, width and height.";
-  const actual = get("theirs.weight");
-  const measured = weight(actual, layout["theirs.weight"]);
-  if (actual && measured === null) {
+  const { given, oz: measured } = readWeight(cells, layout, "theirs");
+  if (given && measured === null) {
     return "Enter the carrier's weight with a unit such as oz or lb.";
   }
   const measuredSides = dimensions(cells, layout, "theirs");
+  if (get("theirs.dimensions") && !measuredSides) return "Enter the carrier's dimensions as length, width and height.";
   if (measured === null && !measuredSides) return "Enter the carrier's weight or all three dimensions.";
 
   const tracking = get("tracking") || null;
@@ -297,13 +329,15 @@ export function readTable(text: string, context: TableContext): Table {
   if (!match) return { rows, refused, columns: {}, ignored: [] };
   const { separator, header, layout, ignored } = match;
   const columns = Object.fromEntries(Object.entries(layout).map(([field, column]) => [field, column.header]));
-  for (const record of records(input, separator)) {
-    if (record.line <= header.line) continue;
+  const body = [...records(input, separator)].filter((record) => record.line > header.line);
+  const amounts = layout.cents;
+  const sign = chargeSign(amounts ? body.map(({ cells }) => money(cells[amounts.index] ?? "")) : []);
+  for (const record of body) {
     const result = record.unclosed
       ? "A quoted field has no closing quote."
       : record.cells.length > header.cells.length
         ? "There are more fields than column names."
-        : readRow(record, layout, context);
+        : readRow(record, layout, sign, context);
     if (typeof result === "string")
       refused.push({ line: record.line, text: record.text.slice(0, 120), reason: result });
     else rows.push(result);

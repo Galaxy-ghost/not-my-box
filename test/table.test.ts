@@ -172,3 +172,36 @@ test("a full export keeps each of 5,000 parcels in order", () => {
   assert.equal(table.refused.length, 0);
   assert.equal(table.rows.at(-1)?.tracking, "1ZSAMPLE4999");
 });
+
+test("pounds and ounces in two columns add up, and an unreadable half refuses the row", () => {
+  const table = readTable(
+    `Declared Weight (lb),Declared Weight (oz),Actual Weight (lb),Actual Weight (oz),Dimensions
+1,4,2,0,8x6x4
+,9,30,,8x6x4
+1,x,2,,8x6x4`,
+    context,
+  );
+  assert.deepEqual(
+    table.rows.map(({ charge }) => [charge.yours.oz, charge.theirs.oz]),
+    [
+      [20, 32],
+      [9, 480],
+    ],
+  );
+  assert.equal(table.refused[0]?.line, 4);
+});
+
+test("an export that writes every charge as money out still reads them as charges", () => {
+  const table = readTable(
+    `Weight,Dimensions,Billed weight,Amount
+9 oz,8x6x2,30 lb,-12.50
+9 oz,8x6x2,1 lb,-0.50
+9 oz,8x6x2,1 lb,3.00`,
+    context,
+  );
+  assert.deepEqual(
+    table.rows.map(({ charge }) => charge.cents),
+    [1250, 50],
+  );
+  assert.equal(table.refused[0]?.reason, "This one is a refund.");
+});

@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { examples } from "../src/page/examples.ts";
+import { routeWords } from "../src/words/route.ts";
+
+const charge = examples("2026-12-29").fifty;
+test("USPS counts 60 calendar days from notification across the year boundary", () => {
+  const result = routeWords(charge);
+  assert.equal(result.deadline, "2027-02-27");
+  assert.match(result.due!, /February 27, 2027/);
+});
+test("Shopify has no confirmed deadline or destination", () => {
+  const result = routeWords({ ...charge, source: "shopify" });
+  assert.equal(result.deadline, null);
+  assert.match(result.unknown!, /could not confirm.*where to send it.*deadline/);
+});

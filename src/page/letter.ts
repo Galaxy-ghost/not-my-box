@@ -8,7 +8,7 @@ import { nextTimeWords } from "../words/verdict.ts";
 
 export const element = (id: string) => document.getElementById(id)!;
 export const field = (id: string) => document.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)!;
-export const body = document.querySelector("textarea")!;
+export const body = document.querySelector<HTMLTextAreaElement>("#body")!;
 const evidence = document.querySelectorAll<HTMLInputElement>("#evidence input");
 
 export function details(today: string) {
@@ -90,25 +90,27 @@ function destination(charge: Charge) {
 function sources(charge: Charge, ruling: Ruling) {
   const references = element("sources");
   references.replaceChildren();
-  const seen = new Set<string>();
+  const groups = new Map<string | null, { quotes: Set<string>; checked: Set<string> }>();
   for (const path of ruling.findings.flatMap((finding) => finding.rules)) {
     const rule = ruleAt(path, ruleDate(charge));
     if (!rule) continue;
-    const key = [rule.quote, rule.source].join("|");
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const group = groups.get(rule.source) ?? { quotes: new Set<string>(), checked: new Set<string>() };
+    group.quotes.add(rule.quote ? `“${rule.quote}”` : "The exact wording could not be confirmed.");
+    group.checked.add("checked" in rule && typeof rule.checked === "string" ? rule.checked : data.meta.checked);
+    groups.set(rule.source, group);
+  }
+  for (const [source, { quotes, checked }] of groups) {
     const quote = document.createElement("blockquote");
-    quote.textContent = rule.quote ? `“${rule.quote}”` : "The exact wording could not be confirmed.";
+    for (const text of quotes) quote.append(paragraph(text));
     const footer = document.createElement("footer");
-    const checked = "checked" in rule && typeof rule.checked === "string" ? rule.checked : data.meta.checked;
     footer.append(
-      rule.source ? link(new URL(rule.source).hostname, rule.source) : "Source unavailable",
-      ` · Checked ${writtenDate(checked)}`,
+      source ? link(new URL(source).hostname, source) : "Source unavailable",
+      ` · Checked ${[...checked].map(writtenDate).join(", ")}`,
     );
     quote.append(footer);
     references.append(quote);
   }
-  if (!seen.size) references.append(paragraph("No published carrier rule was used for this result."));
+  if (!groups.size) references.append(paragraph("No published carrier rule was used for this result."));
   const skipped = skippedRules(ruling.notChecked);
   const unchecked = element("unchecked");
   unchecked.hidden = !skipped.length;

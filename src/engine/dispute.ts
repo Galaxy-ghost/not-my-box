@@ -2,7 +2,7 @@ import { part } from "./rule.ts";
 import data from "./rules.json" with { type: "json" };
 import { lookup, ruleDate } from "./rules.ts";
 import type { Charge, Evidence, Finding, LabelSource, Ruling } from "./types.ts";
-import { formatSides, formatWeight } from "./units.ts";
+import { formatSides, formatWeight, roundForPeople } from "./units.ts";
 
 const labels: Record<Exclude<LabelSource, "carrier">, string> = {
   ebay: "eBay",
@@ -65,9 +65,9 @@ function reason(f: Finding) {
         return `The recorded diagonal is only ${Number(f.theirs.toFixed(2))} in. My longest side was ${f.yours} in.`;
       return `The recorded volume is ${Number(f.theirs.toFixed(2))} cubic inches. My parcel took up ${Number(f.yours.toFixed(2))} cubic inches.`;
     case "density":
-      return `At that weight, the parcel would average ${f.gcm3.toFixed(2)} g/cm³ across its full outer volume. The contents alone would have to be denser still.`;
+      return `A solid block of ${f.material.name} the size of my whole parcel weighs ${formatWeight(roundForPeople(f.blockOz))}.`;
     case "no-route":
-      return `The highest billable weight I get for my parcel is ${formatWeight(f.ceilingOz)}.`;
+      return `By your own rules my parcel can be billed at ${formatWeight(f.ceilingOz)} at most.`;
     default:
       return "";
   }

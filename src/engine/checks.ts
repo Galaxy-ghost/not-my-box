@@ -1,5 +1,5 @@
 import { fees, type RulePath, ruleSet, trace } from "./rules.ts";
-import type { Charge, Finding, FindingId, LimitKind, Sides, Skipped, SlipKind } from "./types.ts";
+import type { Charge, Finding, FindingId, LimitKind, Material, Sides, Skipped, SlipKind } from "./types.ts";
 import { cmPerInch, gramsPerOunce, ouncesPerPound as lb } from "./units.ts";
 
 export function sorted(sides: Sides): Sides {
@@ -12,6 +12,10 @@ function rounded([a, b, c]: Sides): Sides {
 
 function volume([a, b, c]: Sides) {
   return a * b * c;
+}
+
+function outerCm3(sides: Sides) {
+  return volume(sides) * cmPerInch ** 3;
 }
 
 function lengthPlusGirth([a, b, c]: Sides) {
@@ -39,16 +43,27 @@ function overLimit(charge: Charge, read: Read): Finding | null {
   return null;
 }
 
+// Handbook densities, g/cm3. Lightest first.
+const materials: readonly Material[] = [
+  { name: "aluminium", gcm3: 2.7 },
+  { name: "titanium", gcm3: 4.51 },
+  { name: "steel", gcm3: 7.85 },
+  { name: "copper", gcm3: 8.96 },
+  { name: "silver", gcm3: 10.49 },
+  { name: "lead", gcm3: 11.34 },
+  { name: "gold", gcm3: 19.3 },
+  { name: "osmium", gcm3: 22.59 },
+];
+const densest = materials.at(-1)!;
+
 function density(charge: Charge, gcm3: number | null): Finding | null {
-  if (gcm3 === null || gcm3 <= 2.7) return null;
-  const material = [
-    { name: "osmium", gcm3: 22.59 },
-    { name: "lead", gcm3: 11.34 },
-    { name: "copper", gcm3: 8.96 },
-    { name: "aluminium", gcm3: 2.7 },
-  ].reduce((closest, m) => (Math.abs(m.gcm3 - gcm3) < Math.abs(closest.gcm3 - gcm3) ? m : closest));
-  const strength = gcm3 > 22.59 ? "proof" : charge.yours.shape === "mailer" ? "hint" : "strong";
-  return { id: "density", side: "yours", strength, rules: [], gcm3, material };
+  if (gcm3 === null) return null;
+  // The heaviest one the reading still beats, so "heavier than solid steel" is always true.
+  const material = materials.findLast((m) => m.gcm3 < gcm3);
+  if (!material) return null;
+  const strength = material === densest ? "proof" : charge.yours.shape === "mailer" ? "hint" : "strong";
+  const blockOz = (material.gcm3 * outerCm3(charge.yours.sides)) / gramsPerOunce;
+  return { id: "density", side: "yours", strength, rules: [], gcm3, material, blockOz };
 }
 
 function cannotContain({ yours, theirs }: Charge): Finding | null {
@@ -90,22 +105,19 @@ function dimWeight(charge: Charge, sides: Sides, read: Read) {
   let cap = Infinity;
   if (set === "ups" || set === "fedex") {
     const rounding = read(`${set}.dimensional_weight.dimension_rounding`);
-    if (set === "ups" && charge.source !== "pirateship") {
-      read(
-        charge.source === "ebay"
-          ? "ups.dimensional_weight.divisor_ebay_labels"
-          : "ups.dimensional_weight.divisor_direct_daily_rates",
-      );
-      return null;
-    }
-    const threshold = read(
-      set === "ups"
-        ? "ups.dimensional_weight.threshold_ground_and_3_day_pirate_ship"
-        : "fedex.dimensional_weight.threshold",
-    );
+    const pirateShip = set === "ups" && charge.source === "pirateship";
+    const threshold = pirateShip
+      ? read("ups.dimensional_weight.threshold_ground_and_3_day_pirate_ship")
+      : set === "ups"
+        ? 0
+        : read("fedex.dimensional_weight.threshold");
     if (rounding === null || threshold === null || cubicInches <= threshold) return null;
     divisor = read(
-      set === "ups" ? "ups.dimensional_weight.divisor_pirate_ship_domestic" : "fedex.dimensional_weight.divisor",
+      pirateShip
+        ? "ups.dimensional_weight.divisor_pirate_ship_domestic"
+        : set === "ups"
+          ? "ups.dimensional_weight.divisor_direct_daily_rates"
+          : "fedex.dimensional_weight.divisor",
     );
   } else {
     const shape = charge.yours.shape === "tube" ? "nonrectangular" : "rectangular";
@@ -224,7 +236,9 @@ function noRoute(charge: Charge, read: Read): Finding | null {
     ceilingOz = Math.max(ceilingOz, minimum * lb);
   }
   if (billedOz <= ceilingOz) return null;
-  const strength = billedOz >= ceilingOz + lb && billedOz >= charge.yours.oz * 1.5 ? "strong" : "hint";
+  const times = billedOz / charge.yours.oz;
+  const above = billedOz - ceilingOz;
+  const strength = (above >= lb && times >= 1.5) || (above >= lb / 2 && times >= 4) ? "strong" : "hint";
   return { id: "no-route", side: "yours", strength, rules: [], billedOz, ceilingOz };
 }
 
@@ -316,16 +330,17 @@ function checkService(charge: Charge) {
   }
 
   const { oz } = charge.theirs;
-  const gcm3 = oz === null ? null : (oz * gramsPerOunce) / (volume(charge.yours.sides) * cmPerInch ** 3);
+  const gcm3 = oz === null ? null : (oz * gramsPerOunce) / outerCm3(charge.yours.sides);
   check("over-limit", overLimit);
   check("cannot-contain", cannotContain);
   if (oz !== null) {
-    check("minimum-weight", minimumWeight);
+    const minimum = check("minimum-weight", minimumWeight);
     const dim = check("dimensional", dimensional);
     const fromSize = check("size-is-weight", sizeIsWeight);
     check("rounding", rounding);
     if (!dim && !fromSize) {
-      check("density", (c) => density(c, gcm3));
+      // A minimum billable weight never came from a scale, so it says nothing about density.
+      if (!minimum) check("density", (c) => density(c, gcm3));
       check("no-route", noRoute);
     }
   }

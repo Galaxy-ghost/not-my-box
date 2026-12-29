@@ -32,3 +32,8 @@ export function formatWeight(oz: number) {
 export function formatSides(sides: Sides) {
   return `${sides.map((side) => Number(side.toFixed(3))).join(" x ")} in`;
 }
+
+/** Whole pounds above 2 lb, whole ounces below. Rounded down, so a claim built on it stays true. */
+export function roundForPeople(oz: number) {
+  return oz >= 2 * ouncesPerPound ? Math.floor(oz / ouncesPerPound) * ouncesPerPound : Math.floor(oz);
+}

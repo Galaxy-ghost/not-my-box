@@ -109,23 +109,30 @@ test("FedEx changes its dimension minimum on January 18, with ship date taking p
   assert.equal(finding({ ...later, theirs: { oz: 50 * 16, sides: null } }, "minimum-weight")?.side, "theirs");
 });
 
-test("a null UPS divisor skips both dimensional checks and the ceiling", () => {
+test("UPS labels use the stricter published divisor, except the ones Pirate Ship sells", () => {
   const ups: Charge = {
     ...ground,
     carrier: "ups",
     service: null,
     yours: { ...ground.yours, sides: [20, 12, 10] },
-    theirs: { oz: 15 * 16, sides: [20, 12, 10] },
+    theirs: { oz: 18 * 16, sides: null },
   };
-  const result = rule(ups);
-  for (const check of ["dimensional", "size-is-weight", "no-route"]) {
-    assert.ok(
-      result.notChecked.some((s) => s.check === check && s.missing === "ups.dimensional_weight.divisor_ebay_labels"),
-    );
-    assert.ok(!result.findings.some((f) => f.id === check));
-  }
-  assert.equal(result.verdict, "ask");
-  assert.equal(rule({ ...ups, source: "pirateship" }).verdict, "pay");
+  assert.equal(rule(ups).verdict, "pay", "2400 / 139 rounds up to 18 lb");
+  assert.equal(finding({ ...ups, source: "pirateship" }, "dimensional"), undefined);
+  assert.equal(rule({ ...ups, source: "pirateship", theirs: { oz: 15 * 16, sides: null } }).verdict, "pay");
+});
+
+test("a minimum billable weight is no evidence of density", () => {
+  const small: Charge = {
+    ...ground,
+    carrier: "fedex",
+    service: null,
+    yours: { oz: 9, sides: [8, 6, 2], shape: "box" },
+    theirs: { oz: 40 * 16, sides: null },
+  };
+  assert.equal(finding(small, "minimum-weight")?.side, "note");
+  assert.equal(finding(small, "density"), undefined);
+  assert.equal(rule(small).verdict, "dispute");
 });
 
 test("conflicting Priority Mail tube rules cannot establish a dimensional charge", () => {

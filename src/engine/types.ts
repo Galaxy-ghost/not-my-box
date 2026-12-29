@@ -52,7 +52,7 @@ export type SlipKind = "ounces-as-pounds" | "centimetres-as-inches" | "lost-deci
 export type Finding = FindingBase &
   (
     | { readonly id: "over-limit"; readonly kind: LimitKind; readonly read: number; readonly limit: number }
-    | { readonly id: "density"; readonly gcm3: number; readonly material: Material }
+    | { readonly id: "density"; readonly gcm3: number; readonly material: Material; readonly blockOz: number }
     | {
         readonly id: "cannot-contain";
         readonly by: "diagonal" | "volume";

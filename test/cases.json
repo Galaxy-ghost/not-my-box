@@ -101,12 +101,13 @@
         "oz": 17
       },
       "cents": null,
-      "assumed": ["billed 17 oz"],
+      "assumed": ["billed 17 oz", "Ground Advantage, nobody sends a third of an ounce by Priority Mail"],
       "expect": {
         "ruling": "dispute",
         "has": ["neighbour", "no-route"],
         "not": ["rounding"]
-      }
+      },
+      "service": "ground-advantage"
     },
     {
       "id": "sixteen-of-something",

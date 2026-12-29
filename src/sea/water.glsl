@@ -19,6 +19,7 @@ uniform vec4 uRope;      // x0, pitch px, beads shown, beads allowed
 uniform float uRopeGap;  // bead index where length ends and girth begins
 uniform float uSun, uTextRight;
 uniform vec2 uText;
+uniform int uBand;
 uniform int uRulingLayer;      // the layer that carries the ruling is kept calm behind the words
 const float projection = .25;  // how much depth lifts a point on screen
 
@@ -147,6 +148,31 @@ vec3 material(int i, vec2 p, float t) {  // p.y = depth below the top of the lay
   if (i == 8) return liquid(p, vec3(.28, .115, .006), vec3(.95, .56, .09), vec3(1., .90, .55), t);
   vec3 a = cells(p / vec2(26., 15.));
   return vec3(.020, .030, .055) * (.5 + 2.2 * a.z) + vec3(.05, .08, .13) * smoothstep(.08, 0., a.y - a.x);
+}
+
+vec3 cutEdge(int layer, vec3 p) {
+  return material(layer, vec2(p.x, 3.), p.z) * .9 * (1. - smoothstep(.4, 2.4, p.y));
+}
+
+vec3 displayColor(vec3 color) {
+  color /= 1. + max(max(color.r, max(color.g, color.b)) - .82, 0.) * .55;
+  return pow(max(color, 0.), vec3(.4545));
+}
+
+vec3 legible(vec3 display, int layer) {
+  return layer % 2 == 1 ? min(display, vec3(.43)) : max(display, vec3(.80, .59, .20));
+}
+
+vec3 stillBand(vec2 p) {
+  vec3 color = material(uBand, p, 4.);
+  float quiet = 1. - smoothstep(uTextRight, uTextRight + min(380., uViewport.x * .3), p.x);
+  if (uBand == 8) color = mix(color, vec3(.95, .55, .09), .81 * quiet);
+  if (uBand == 7) color *= 1. - .54 * quiet;
+  if (uBand == 9) color *= 1. - .58 * quiet;
+  color += cutEdge(uBand, vec3(p, 4.));
+  color *= .65 + .35 * smoothstep(1., 3., uViewport.y - p.y);
+  vec3 display = displayColor(color);
+  return mix(display, legible(display, uBand), quiet * smoothstep(3., 9., p.y));
 }
 
 struct Hit {
@@ -363,7 +389,7 @@ vec3 shade(vec2 p) {
       color = mix(color, back, smoothstep(.55, 1., f) * (hitsBox ? 0. : 1.));
     } else
       color = back;
-    color += material(layer, vec2(p.x, 3.), uTime) * .9 * smoothstep(2.4, .4, depth);  // the lit cut edge
+    color += cutEdge(layer, vec3(p.x, depth, uTime));
     color *= 1. - .35 * smoothstep(3., 1., gap) * step(gap, 3.);
   }
   // a clear shell: the inch that rounding adds
@@ -408,14 +434,18 @@ vec3 shade(vec2 p) {
       color = mix(color, cc, smoothstep(1., 1. - 1.4 / r, l));
     }
   }
-  color = color / (1. + max(max(color.r, max(color.g, color.b)) - .82, 0.) * .55);
-  vec3 display = pow(max(color, 0.), vec3(.4545));
+  vec3 display = displayColor(color);
+  if (layer > 0) {
+    float labels = 1. - smoothstep(uRope.x + 145., uRope.x + 240., p.x);
+    float depth = p.y - surfaces[layer];
+    labels *= 1. - smoothstep(62., 100., depth);
+    if (uRope.z > 0.) labels = 1.;
+    display = mix(display, legible(display, layer), labels * smoothstep(2., 5., depth));
+  }
   // Quiet the layer only under the type, leaving the falling side intact.
   float strength = 1. - smoothstep(uTextRight, uTextRight + 140., p.x);
-  strength *= smoothstep(uText.x - 22., uText.x, p.y) * (1. - smoothstep(uText.y, uText.y + 24., p.y));
-  bool dark = uRulingLayer == 1 || uRulingLayer == 3 || uRulingLayer == 5 || uRulingLayer == 7 || uRulingLayer == 9;
-  vec3 safe = dark ? min(display, vec3(.43)) : max(display, vec3(.79, .57, .17));
-  return mix(display, safe, strength);
+  strength *= smoothstep(uText.x - 40., uText.x - 18., p.y) * (1. - smoothstep(uText.y, uText.y + 24., p.y));
+  return mix(display, legible(display, uRulingLayer), strength);
 }
 float face(vec2 p) {  // which surface is under this point, to find the edges that need smoothing
   vec3 rayOrigin = vec3(p, 0.), rayDirection = vec3(0., projection, 1.);
@@ -438,6 +468,10 @@ float face(vec2 p) {  // which surface is under this point, to find the edges th
 }
 void main() {
   vec2 pixel = gl_FragCoord.xy / uPixelRatio, p = vec2(pixel.x, uViewport.y - pixel.y);
+  if (uBand > 0) {
+    fragmentColor = vec4(stillBand(p), 1.);
+    return;
+  }
   float radius = .75 / uPixelRatio, upperLeft = face(p + vec2(-radius, -radius)),
         upperRight = face(p + vec2(radius, -radius)), lowerLeft = face(p + vec2(-radius, radius)),
         lowerRight = face(p + vec2(radius, radius));

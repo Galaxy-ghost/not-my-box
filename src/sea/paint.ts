@@ -212,13 +212,26 @@ function webgl(gl: WebGL2RenderingContext) {
   gl.uniform3fv(uniform("uTape"), [0.72, 0.66, 0.52, 0.62, 0.03, 0.018]);
   const face = canvasOf(1024, 512);
   const printed = ["", ""];
-  return (motion: Motion, pixels: number) => {
+  function band(index: number, image: HTMLCanvasElement, pixels: number, textRight: number) {
+    gl.canvas.width = image.width;
+    gl.canvas.height = image.height;
+    gl.viewport(0, 0, image.width, image.height);
+    gl.useProgram(program);
+    gl.uniform1i(uniform("uBand"), index);
+    gl.uniform1f(uniform("uPixelRatio"), pixels);
+    gl.uniform2f(uniform("uViewport"), image.width / pixels, image.height / pixels);
+    gl.uniform1f(uniform("uTextRight"), textRight);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    image.getContext("2d")!.drawImage(gl.canvas, 0, 0);
+  }
+  function frame(motion: Motion, pixels: number) {
     const { pose, target, clock, waves } = motion;
     const { width, ruleWidth, ruleHeight } = target.view;
     const height = target.hero;
     const parcels = boxes(motion);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.useProgram(program);
+    gl.uniform1i(uniform("uBand"), 0);
     for (const [slot, lines] of printLines(motion).entries()) {
       const size = slot === 0 || target.mode.kind === "shell" ? pose.yours : pose.theirs;
       const aspect = size[0] / size[2];
@@ -262,7 +275,8 @@ function webgl(gl: WebGL2RenderingContext) {
     gl.uniform1i(uniform("uRulingLayer"), target.tall);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     splash(motion, pixels);
-  };
+  }
+  return { frame, band };
 }
 
 function flat(canvas: HTMLCanvasElement) {
@@ -325,27 +339,51 @@ function flat(canvas: HTMLCanvasElement) {
 
 export function painter(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
-  let render: ReturnType<typeof flat>;
-  try {
-    render = gl ? webgl(gl) : flat(canvas);
-  } catch (error) {
-    console.warn("Using flat layers", error);
-    const replacement = canvas.cloneNode() as HTMLCanvasElement;
-    canvas.replaceWith(replacement);
-    canvas = replacement;
-    render = flat(canvas);
+  const fallback = canvas.cloneNode() as HTMLCanvasElement;
+  fallback.id = "flat";
+  const plain = flat(fallback);
+  let renderer: ReturnType<typeof webgl> | null = null;
+
+  function connect() {
+    try {
+      renderer = gl && !gl.isContextLost() ? webgl(gl) : null;
+    } catch (error) {
+      console.warn("Using flat layers", error);
+      renderer = null;
+    }
+    canvas.hidden = !renderer;
+    if (renderer) fallback.remove();
+    else canvas.after(fallback);
   }
-  canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
-  canvas.addEventListener("webglcontextrestored", () => {
-    if (gl) render = webgl(gl);
+  connect();
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    connect();
     window.dispatchEvent(new Event("resize"));
   });
-  return (motion: Motion, pixels: number) => {
+  canvas.addEventListener("webglcontextrestored", () => {
+    connect();
+    window.dispatchEvent(new Event("resize"));
+  });
+
+  function draw(motion: Motion, pixels: number) {
     const { width } = motion.target.view;
     const height = motion.target.hero;
-    if (canvas.width !== Math.round(width * pixels)) canvas.width = Math.round(width * pixels);
-    if (canvas.height !== Math.round(height * pixels)) canvas.height = Math.round(height * pixels);
-    render(motion, canvas.width / width);
-    return canvas;
-  };
+    const output = renderer ? canvas : fallback;
+    if (output.width !== Math.round(width * pixels)) output.width = Math.round(width * pixels);
+    if (output.height !== Math.round(height * pixels)) output.height = Math.round(height * pixels);
+    (renderer?.frame ?? plain)(motion, output.width / width);
+    return output;
+  }
+  function band(index: number, image: HTMLCanvasElement, textRight: number) {
+    const pixels = Math.min(devicePixelRatio, 2);
+    const width = Math.round(image.clientWidth * pixels);
+    const height = Math.round(image.clientHeight * pixels);
+    if (!renderer || !width || !height || (image.width === width && image.height === height)) return false;
+    image.width = width;
+    image.height = height;
+    renderer.band(index, image, pixels, textRight);
+    return true;
+  }
+  return { draw, band };
 }

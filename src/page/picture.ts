@@ -6,7 +6,12 @@ import { ink, layerLabels, markers, projection, type Scene, scene, sizeText } fr
 import { carrierNames, type Words } from "../words/verdict.ts";
 import { captions } from "./stage.ts";
 
-export function picture({ charge, view }: Scene, ruling: Ruling, words: Words, paint: ReturnType<typeof painter>) {
+export function picture(
+  { charge, view }: Scene,
+  ruling: Ruling,
+  words: Words,
+  paint: ReturnType<typeof painter>["draw"],
+) {
   const width = 1600,
     height = 1200;
   const canvas = canvasOf(width, height);

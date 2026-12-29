@@ -249,7 +249,7 @@ export function layerLabels({ tops, depths, tall, wide, last, hero }: Scene) {
       index === tall
         ? start + (wide ? 23 : 19)
         : (start + end) / 2 - (index < last ? depths[index + 1]! * projection * 0.42 : 0);
-    return { index, y, name: layerName(index), value: gcm3.toFixed(2) };
+    return { index, y: Math.max(start + (wide ? 18 : 16), y), name: layerName(index), value: gcm3.toFixed(2) };
   });
 }
 

@@ -3,7 +3,7 @@ import type { Charge } from "./engine/types.ts";
 import { dress, fill, inputs, keyboard } from "./page/controls.ts";
 import { examples } from "./page/examples.ts";
 import { inUnit, invalidNumbers, readSentences, today } from "./page/form.ts";
-import { body, details, element, field, grow, letter } from "./page/letter.ts";
+import { body, details, element, field, grow, letter, materials } from "./page/letter.ts";
 import { download, picture } from "./page/picture.ts";
 import { follow, seat } from "./page/stage.ts";
 import { Motion } from "./sea/motion.ts";
@@ -35,8 +35,10 @@ const paint = painter(document.querySelector("canvas")!);
 function draw() {
   if (!motion) return;
   follow(motion);
-  paint(motion, Math.min(devicePixelRatio, 2) * quality);
+  paint.draw(motion, Math.min(devicePixelRatio, 2) * quality);
 }
+
+materials(paint.band, draw);
 
 function schedule() {
   if (!motion || !visible || document.hidden || reduced.matches) {
@@ -243,7 +245,7 @@ save.onclick = () => {
   if (!motion) return;
   const charge = motion.target.charge;
   const result = rule(charge);
-  const canvas = picture(motion.target, result, verdictWords(charge, result), paint);
+  const canvas = picture(motion.target, result, verdictWords(charge, result), paint.draw);
   draw();
   download(canvas, charge);
 };

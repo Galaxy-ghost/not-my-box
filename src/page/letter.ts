@@ -115,20 +115,45 @@ function sources(charge: Charge, ruling: Ruling) {
   unchecked.textContent = `We could not check ${new Intl.ListFormat("en-US").format(skipped)}.`;
 }
 
-export function strata(last: number) {
-  const skipped = element("skipped");
-  skipped.replaceChildren();
-  for (let index = last + 1; index < layers.findIndex((layer) => layer.name === "lead"); index++) {
-    const band = document.createElement("div");
-    band.style.backgroundColor = bands[index]!;
-    band.style.color = ink[index]!;
-    band.textContent = `${layerName(index)}  ${layers[index]!.gcm3.toFixed(2)}`;
-    skipped.append(band);
+const thin = element("skipped");
+const lead = layers.findIndex((layer) => layer.name === "lead");
+
+export function materials(
+  paint: (index: number, image: HTMLCanvasElement, textRight: number) => boolean,
+  draw: () => void,
+) {
+  const images = new Map<Element, number>();
+  const observer = new ResizeObserver((entries) => {
+    let painted = false;
+    for (const { target } of entries) {
+      const index = images.get(target)!;
+      const textRight = index < lead ? 230 : target.parentElement!.querySelector("h2")!.getBoundingClientRect().right;
+      if (paint(index, target as HTMLCanvasElement, textRight)) painted = true;
+    }
+    // Material snapshots share the hero's drawing buffer.
+    if (painted) draw();
+  });
+  const sections = [element("letter"), element("gold"), element("osmium")];
+  for (let index = 2; index < layers.length; index++) {
+    const section = index < lead ? document.createElement("div") : sections[index - lead]!;
+    const name = `${layerName(index)}  ${layers[index]!.gcm3.toFixed(2)}`;
+    if (index < lead) {
+      section.textContent = name;
+      thin.append(section);
+    } else section.dataset.material = name;
+    section.style.backgroundColor = bands[index]!;
+    section.style.color = ink[index]!;
+    const image = document.createElement("canvas");
+    image.setAttribute("aria-hidden", "true");
+    section.append(image);
+    images.set(image, index);
+    observer.observe(image);
   }
-  for (const [offset, id] of ["letter", "gold", "osmium"].entries()) {
-    const layer = layers.length - 3 + offset;
-    const section = element(id);
-    section.dataset.material = `${layerName(layer)}  ${layers[layer]!.gcm3.toFixed(2)}`;
+}
+
+export function strata(last: number) {
+  for (const [offset, band] of [...thin.children].entries()) {
+    (band as HTMLElement).hidden = offset + 2 <= last;
   }
 }
 

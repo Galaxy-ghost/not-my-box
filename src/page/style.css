@@ -27,7 +27,8 @@ body {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-#sea {
+#sea,
+#flat {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -127,7 +128,7 @@ nav button[aria-pressed="true"] {
 }
 #say input::placeholder {
   color: currentColor;
-  opacity: 0.64;
+  opacity: 0.9;
   font-weight: 400;
 }
 #say input:hover,
@@ -421,20 +422,28 @@ nav button[aria-pressed="true"] {
 }
 #skipped div,
 #below section {
+  position: relative;
+  isolation: isolate;
   padding-inline: var(--m);
+}
+#below canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+main:has(#flat) #below canvas {
+  display: none;
 }
 #skipped div {
   font-size: 16px;
   line-height: 2.6;
-  box-shadow:
-    inset 0 2px #ffffff55,
-    inset 0 -3px 7px #0003;
 }
 #below section {
   padding-block: clamp(46px, 6vw, 100px);
-  border-top: 2px solid #ffffff42;
 }
-#below section > * {
+#below section > :not(canvas) {
   max-width: 780px;
 }
 #below h2 {
@@ -452,9 +461,6 @@ nav button[aria-pressed="true"] {
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
   font-weight: 650;
-}
-#letter {
-  background: linear-gradient(130deg, #393e47 0%, #252c38 60%, #414751);
 }
 #identifiers {
   display: flex;
@@ -529,12 +535,6 @@ legend {
   height: 1.2em;
   margin: 0;
 }
-#gold {
-  background:
-    radial-gradient(ellipse at 85% 15%, #ffe6aa88, transparent 45%),
-    linear-gradient(154deg, #f7cf7a, #eeb052 65%, #f1c66b);
-  color: #291600;
-}
 #route select,
 #route input {
   font: inherit;
@@ -554,9 +554,6 @@ legend {
 #destination ul {
   margin: 0.5em 0;
   padding-left: 1.2em;
-}
-#osmium {
-  background: linear-gradient(115deg, #15202f, #253449 80%, #192534);
 }
 blockquote {
   margin: 0 0 24px;
@@ -616,7 +613,7 @@ blockquote footer {
 #hero.empty {
   background: linear-gradient(#c1d4d9, #ffe5c5 40%, #326a69 40.2%, #0c3336 80%);
 }
-.empty :is(#sea, #labs, #marks, #grab, .cap) {
+.empty :is(#sea, #flat, #labs, #marks, #grab, .cap) {
   display: none;
 }
 .cap.submerged {

@@ -114,10 +114,11 @@ function unproven({ yours, theirs, carrier }: Charge) {
   return `${name} read what you shipped, or less. Ask what the charge is called.`;
 }
 
-function why(charge: Charge, { verdict, findings, fair }: Ruling, reasons: Finding[]): string {
+function why(charge: Charge, { verdict, findings, fair }: Ruling, reasons: Finding[], first: boolean): string {
   switch (verdict) {
     case "dispute": {
       const objections = findings.filter((f) => f.side === "yours" && f.strength !== "hint" && part(f) !== fair);
+      if (first) return objection(objections[0]!, charge, true);
       const billedShown = objections.some((f) => f.id === "density" || (f.id === "over-limit" && f.kind === "weight"));
       const said = objections.map((f) => objection(f, charge, !billedShown));
       if (fair === "size" && charge.theirs.sides) said.push("The size they read is fair. Contest only the weight.");
@@ -126,7 +127,7 @@ function why(charge: Charge, { verdict, findings, fair }: Ruling, reasons: Findi
       return said.join(" ");
     }
     case "pay":
-      return reasons.map((f) => explanation(f, charge)).join(" ");
+      return (first ? reasons.slice(0, 1) : reasons).map((f) => explanation(f, charge)).join(" ");
     case "different-question":
       return explanation(findings.find((f) => f.id === "flat-fee")!, charge);
     case "ask": {
@@ -137,7 +138,7 @@ function why(charge: Charge, { verdict, findings, fair }: Ruling, reasons: Findi
       if (step)
         return `${explanation(step, charge)} If your label said ${formatWeight(step.fromOz)}, you already paid for it. Ask what the extra charge is for.`;
       const clue = findings.find((f) => f.id === "minimum-weight" || f.id === "size-is-weight" || f.id === "slip");
-      return [unproven(charge), clue && explanation(clue, charge)].filter(Boolean).join(" ");
+      return [unproven(charge), !first && clue && explanation(clue, charge)].filter(Boolean).join(" ");
     }
   }
 }
@@ -158,9 +159,19 @@ export function verdictWords(charge: Charge, ruling: Ruling): Words {
   const stepOnly = ruling.verdict === "ask" && weight?.id === "rounding";
   return {
     headline: stepOnly ? "Ask what it was for." : headlines[likely ? "likely" : ruling.verdict],
-    why: why(charge, ruling, reasons),
+    why: why(charge, ruling, reasons, false),
     copyLabel: ruling.verdict === "pay" ? null : label[ruling.verdict],
   };
+}
+
+export function firstReason(charge: Charge, ruling: Ruling) {
+  const { size, weight } = explanations(charge, ruling.findings);
+  return why(
+    charge,
+    ruling,
+    [size, weight].filter((f) => f !== undefined),
+    true,
+  );
 }
 
 export function nextTimeWords(charge: Charge, ruling: Ruling) {

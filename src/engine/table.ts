@@ -415,7 +415,7 @@ function readRow({ cells, line }: RecordLine, layout: Layout, sign: number, cont
   };
 }
 
-export function readTable(text: string, context: TableContext): Table {
+export function readTable(text: string, context: TableContext, limit = Infinity): Table {
   const rows: Row[] = [];
   const refused: Refused[] = [];
   const input = text.replace(/^\uFEFF/, "");
@@ -426,7 +426,19 @@ export function readTable(text: string, context: TableContext): Table {
     ([field, column]) => /\.(dimensions|length|width|height)$/.test(field) && column.lengthUnit === null,
   )?.[1];
   const columns = Object.fromEntries(Object.entries(layout).map(([field, column]) => [field, column.header]));
-  const body = [...records(input, separator)].filter((record) => record.line > header.line);
+  const body: RecordLine[] = [];
+  for (const record of records(input, separator)) {
+    if (record.line <= header.line) continue;
+    if (body.length >= limit) {
+      refused.push({
+        line: record.line,
+        text: "",
+        reason: `Only the first ${limit.toLocaleString("en-US")} rows were read. Paste the remaining rows separately.`,
+      });
+      break;
+    }
+    body.push(record);
+  }
   const amounts = layout.cents;
   const sign = chargeSign(amounts ? body.map(({ cells }) => money(cells[amounts.index] ?? "")) : []);
   for (const record of body) {

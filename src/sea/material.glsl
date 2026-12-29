@@ -165,4 +165,3 @@ vec3 waterSurface(vec2 xy, float d, float s, out float fr) {
   c += vec3(1., .82, .52) * gl * .55 * lod;
   return c;
 }
-

@@ -437,7 +437,7 @@ function checkService(charge: Charge) {
   const gcm3 = oz === null ? null : (oz * gramsPerOunce) / outerCm3(charge.yours.sides);
   check("over-limit", overLimit);
   check("cannot-contain", cannotContain);
-  if (oz !== null) {
+  if (oz !== null && oz >= charge.yours.oz) {
     const minimum = check("minimum-weight", minimumWeight);
     const dim = check("dimensional", dimensional);
     const fromSize = check("size-is-weight", sizeIsWeight);

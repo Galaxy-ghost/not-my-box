@@ -498,3 +498,20 @@ test("USPS does not skip a separate length check on an oversized reading", () =>
     assert.deepEqual(result.notChecked, []);
   }
 });
+
+test("a lower billed weight cannot justify an extra charge even if it matches a size or a minimum", () => {
+  for (const [sides, oz] of [
+    [[8, 6, 2], 16],
+    [[49, 6, 6], 640],
+  ] as const) {
+    const result = resultFor({
+      ...ground,
+      carrier: "fedex",
+      service: null,
+      yours: { ...ground.yours, oz: 800, sides },
+      theirs: { oz, sides: null },
+    });
+    assert.equal(result.verdict, "ask");
+    assert.match(result.why, /or less/);
+  }
+});

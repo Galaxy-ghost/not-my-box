@@ -92,7 +92,8 @@ export function trace(charge: Charge) {
 function feePaths(node: unknown, path: string): RulePath[] {
   const row = Array.isArray(node) ? node[0] : node;
   if (isEntry(row)) {
-    // A table of zone prices is not one fee.
+    // Exclude zone tables and placeholders for entire future price lists.
+    if (path.includes(".nonstandard_and_noncompliance_amounts_from_")) return [];
     return row.unit.startsWith("USD") && (row.value === null || typeof row.value === "number")
       ? [path as RulePath]
       : [];

@@ -1,5 +1,6 @@
-import { fees, type RulePath, ruleSet, trace } from "./rules.ts";
-import type { Charge, Finding, FindingId, LimitKind, Material, Sides, Skipped, SlipKind } from "./types.ts";
+import { materials } from "./materials.ts";
+import { feeKey, fees, type RulePath, ruleSet, trace } from "./rules.ts";
+import type { Charge, Finding, FindingId, LimitKind, Sides, Skipped, SlipKind } from "./types.ts";
 import { cmPerInch, gramsPerOunce, ouncesPerPound as lb } from "./units.ts";
 
 export function sorted(sides: Sides): Sides {
@@ -43,23 +44,14 @@ function overLimit(charge: Charge, read: Read): Finding | null {
   return null;
 }
 
-// Handbook densities, g/cm3. Lightest first.
-const materials: readonly Material[] = [
-  { name: "aluminium", gcm3: 2.7 },
-  { name: "titanium", gcm3: 4.51 },
-  { name: "steel", gcm3: 7.85 },
-  { name: "copper", gcm3: 8.96 },
-  { name: "silver", gcm3: 10.49 },
-  { name: "lead", gcm3: 11.34 },
-  { name: "gold", gcm3: 19.3 },
-  { name: "osmium", gcm3: 22.59 },
-];
-const densest = materials.at(-1)!;
+// Many honest parcels sink in water or honey. Below granite the weight alone says nothing.
+const solids = materials.filter((m) => m.gcm3 >= 2.7);
+const densest = solids.at(-1)!;
 
 function density(charge: Charge, gcm3: number | null): Finding | null {
   if (gcm3 === null) return null;
   // The heaviest one the reading still beats, so "heavier than solid steel" is always true.
-  const material = materials.findLast((m) => m.gcm3 < gcm3);
+  const material = solids.findLast((m) => m.gcm3 < gcm3);
   if (!material) return null;
   const strength = material === densest ? "proof" : charge.yours.shape === "mailer" ? "hint" : "strong";
   const blockOz = (material.gcm3 * outerCm3(charge.yours.sides)) / gramsPerOunce;
@@ -265,7 +257,7 @@ function flatFee(charge: Charge, read: Read): Finding | null {
     side: "note",
     strength: "strong",
     rules: [path],
-    fee: path.split(/\.flat_fees\.|\.limits\./).at(-1)!,
+    fee: feeKey(path),
     cents,
   };
 }

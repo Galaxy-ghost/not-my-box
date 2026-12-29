@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { disputeRoute, disputeText } from "../src/engine/dispute.ts";
+import { feeName } from "../src/engine/fees.ts";
 import { rule } from "../src/engine/rule.ts";
-import { lookup } from "../src/engine/rules.ts";
+import { feeKey, fees, lookup } from "../src/engine/rules.ts";
 import type { Charge, FindingId } from "../src/engine/types.ts";
 
 const ground: Charge = {
@@ -208,4 +209,29 @@ test("a disputed size does not reopen a weight explained by rounding", () => {
   assert.ok(text);
   assert.match(text, /diagonal/);
   assert.doesNotMatch(text, /denser/);
+});
+
+test("every flat fee has a name a seller can read", () => {
+  for (const paths of Object.values(fees)) for (const path of paths) assert.ok(feeName(feeKey(path)));
+});
+
+test("the $50 question names the fee and leaves the contents for the seller to state", () => {
+  const charge: Charge = { ...ground, theirs: { oz: 15.52, sides: null }, cents: 5000 };
+  const result = rule(charge);
+  assert.equal(result.verdict, "different-question");
+  const text = disputeText(charge, result);
+  assert.ok(text);
+  assert.match(text, /hazmat noncompliance fee/);
+  assert.match(text, /\[what was inside\]/);
+});
+
+test("a UPS weight far above what the box can be billed at is a dispute", () => {
+  const charge: Charge = {
+    ...ground,
+    carrier: "ups",
+    service: null,
+    yours: { oz: 48, sides: [14, 10, 6], shape: "box" },
+    theirs: { oz: 960, sides: null },
+  };
+  assert.equal(rule(charge).verdict, "dispute");
 });

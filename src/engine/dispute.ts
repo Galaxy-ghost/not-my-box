@@ -1,3 +1,4 @@
+import { feeName } from "./fees.ts";
 import { part } from "./rule.ts";
 import data from "./rules.json" with { type: "json" };
 import { lookup, ruleDate } from "./rules.ts";
@@ -98,8 +99,13 @@ export function disputeText(charge: Charge, ruling: Ruling): string | null {
   const details: string[] = [];
   const reasons: string[] = [];
   let request = "Could you send the scan image and a second reading?";
-  if (ruling.verdict === "different-question") {
-    request = "Which fee was applied and why? Could you send the scan image and correct the charge if needed?";
+  const fee = ruling.findings.find((f) => f.id === "flat-fee");
+  if (ruling.verdict === "different-question" && fee) {
+    details.push(`That is the exact amount of your ${feeName(fee.fee)}.`);
+    // The seller has to state what was inside. Nothing typed into the page can vouch for it.
+    if (fee.fee === "hazmat_noncompliance")
+      details.push("The box held [what was inside]. Markings on the box: [none, or an old label you missed].");
+    request = "Is that the fee you applied, and what triggered it? Please send the scan image.";
   }
   if (ruling.verdict === "dispute") {
     details.push(...facts(charge));

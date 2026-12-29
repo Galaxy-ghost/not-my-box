@@ -102,6 +102,10 @@ function feePaths(node: unknown, path: string): RulePath[] {
   return Object.entries(row).flatMap(([key, value]) => feePaths(value, `${path}.${key}`));
 }
 
+export function feeKey(path: RulePath) {
+  return path.split(/\.flat_fees\.|\.limits\./).at(-1)!;
+}
+
 export const fees = {
   fedex: feePaths(data.fedex, "fedex"),
   ups: feePaths(data.ups, "ups"),

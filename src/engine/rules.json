@@ -808,15 +808,14 @@
           "note": "Source is Pirate Ship help, not UPS."
         },
         "cubic_inches_over": {
-          "value": null,
+          "value": 10368,
           "unit": "cu in",
           "effective_from": null,
           "effective_to": null,
-          "source": null,
-          "quote": null,
+          "source": "https://assets.ups.com/adobe/assets/urn:aaid:aem:356d938a-4f0a-4c71-b50e-bdd890f50b47/original/as/daily-rates-us-en.pdf",
+          "quote": "Any package with a cubic size greater than 10,368 cubic inches.",
           "checked": "2026-12-29",
-          "note": "UPS refuses automated fetches of its 2026 guides (HTTP body: Access Denied), so no current UPS page could be opened.",
-          "unverified_lead": "A search excerpt of the 2026 UPS small business guide lists cubic size as a trigger but shows no number."
+          "note": "Read in a search index copy of the UPS 2026 Daily Rates guide. UPS refuses automated fetches of the file itself."
         },
         "minimum_billable_weight": {
           "value": 40,

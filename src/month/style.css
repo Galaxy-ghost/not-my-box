@@ -1,0 +1,620 @@
+#sky {
+  top: 24px;
+  left: calc(var(--m) + 128px);
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+#words {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  color: #fff;
+}
+#words > div {
+  position: absolute;
+  left: var(--m);
+}
+#words h2 {
+  margin: 0;
+  font-size: clamp(46px, min(5.7vw, 9.8vh), 92px);
+  line-height: 0.96;
+  letter-spacing: -0.045em;
+  font-weight: 820;
+  font-stretch: 104%;
+  white-space: nowrap;
+}
+#words p {
+  margin: 14px 0 0;
+  font-size: 19px;
+  line-height: 1.46;
+  font-weight: 450;
+  text-wrap: pretty;
+}
+.more {
+  margin-top: 8px;
+  gap: 4px 24px;
+}
+.waiting .act {
+  opacity: 0;
+}
+.torn,
+#month .tape::before,
+#sheet .tape::before {
+  --z: 6px;
+  -webkit-mask:
+    linear-gradient(#000 0 0) 50% / calc(100% - 2 * var(--z)) 100% no-repeat,
+    conic-gradient(from 45deg at left, #000 90deg, #0000 0) 0 0 / calc(var(--z) + 0.5px) calc(2 * var(--z)) repeat-y,
+    conic-gradient(from -135deg at right, #000 90deg, #0000 0) 100% 0 / calc(var(--z) + 0.5px) calc(2 * var(--z))
+    repeat-y;
+  mask:
+    linear-gradient(#000 0 0) 50% / calc(100% - 2 * var(--z)) 100% no-repeat,
+    conic-gradient(from 45deg at left, #000 90deg, #0000 0) 0 0 / calc(var(--z) + 0.5px) calc(2 * var(--z)) repeat-y,
+    conic-gradient(from -135deg at right, #000 90deg, #0000 0) 100% 0 / calc(var(--z) + 0.5px) calc(2 * var(--z))
+    repeat-y;
+}
+#words .tape:focus-visible {
+  outline-color: #fff;
+}
+#slip {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: 0;
+  width: 416px;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.16s,
+    visibility 0s 0.16s;
+  filter: drop-shadow(0 10px 22px rgba(3, 20, 24, 0.42));
+}
+#slip.on {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.16s;
+}
+#slip .torn {
+  background: var(--paper);
+  padding: 20px 30px 20px;
+}
+#slip h3 {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 18px;
+  flex-wrap: wrap;
+}
+#slip h3 b {
+  font-weight: 800;
+}
+#slip.contest h3 {
+  color: var(--them);
+}
+#slip p {
+  margin: 9px 0 0;
+  font-size: 17px;
+  line-height: 1.42;
+  font-weight: 450;
+  text-wrap: pretty;
+}
+#slip p b {
+  font-weight: 720;
+}
+#slip .where {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 560;
+}
+#slip .act {
+  margin-top: 14px;
+  gap: 4px 22px;
+}
+#slip .tape {
+  color: #fff;
+  font-size: 18px;
+  padding: 11px 24px;
+}
+#slip .tape::before {
+  background: linear-gradient(#b81a10, #98130b);
+}
+#slip:not(.contest) .tape::before {
+  background: linear-gradient(#24474a, #143234);
+}
+#slip .tape:focus-visible {
+  outline-color: #15120c;
+}
+#steps {
+  display: none;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 12px;
+}
+#slip.held #steps {
+  display: flex;
+}
+.step {
+  all: unset;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 650;
+  padding: 8px 0;
+}
+.step:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.step[disabled] {
+  opacity: 0;
+  pointer-events: none;
+}
+#stops {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#stops button {
+  all: unset;
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+#sheet {
+  margin: 0;
+  position: fixed;
+  z-index: 9;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(680px, calc(100vw - 28px));
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  filter: drop-shadow(0 18px 40px rgba(3, 20, 24, 0.5));
+}
+#sheet::backdrop {
+  background: rgba(6, 40, 44, 0.45);
+}
+#sheet .torn {
+  background: var(--paper);
+  padding: 26px 34px 24px;
+}
+#sheet h2 {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+}
+#sheet p {
+  margin: 8px 0 0;
+}
+#sheet textarea {
+  display: block;
+  width: 100%;
+  height: min(210px, 25vh);
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 0;
+  background: #fff;
+  font:
+    450 16px / 1.5 "Parcel Sans",
+    sans-serif;
+  color: inherit;
+  resize: none;
+}
+#sheet textarea:focus-visible {
+  outline: 3px solid var(--them);
+  outline-offset: 0;
+}
+#list {
+  min-height: 100vh;
+  position: relative;
+  z-index: 3;
+  color: #fff;
+  padding: 96px var(--m) 90px;
+  background: #04191c;
+  padding-right: max(var(--m), 100% - 1180px);
+}
+#list:focus {
+  outline: none;
+}
+#list h2 {
+  font-size: clamp(34px, 4vw, 58px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  font-weight: 800;
+  margin: 0;
+}
+#list h3 {
+  font-size: 27px;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-weight: 760;
+  margin: 58px 0 10px;
+}
+#list > p {
+  font-size: 18px;
+  max-width: 40em;
+  margin: 14px 0 0;
+}
+#list table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 16.5px;
+  line-height: 1.42;
+}
+#list th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 15px;
+  padding: 0 22px 8px 0;
+  white-space: nowrap;
+}
+#list td {
+  vertical-align: top;
+  padding: 9px 22px 9px 0;
+}
+#list td:nth-child(-n + 4) {
+  white-space: nowrap;
+}
+#list td:nth-child(5) {
+  width: 40%;
+}
+#list td.took {
+  font-weight: 720;
+}
+#list small {
+  display: block;
+  margin-top: 32px;
+  font-size: 16px;
+  line-height: 1.55;
+  max-width: 64ch;
+}
+#skip {
+  position: absolute;
+  z-index: 9;
+  left: var(--m);
+  top: -60px;
+  background: #fff;
+  padding: 10px 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+#skip:focus {
+  top: 10px;
+}
+@media (max-width: 759px) {
+  #words p {
+    font-size: 17px;
+    line-height: 1.4;
+    margin-top: 9px;
+  }
+  #slip {
+    width: auto;
+  }
+  #slip .torn {
+    padding: 14px 24px 12px;
+  }
+  #slip h3 {
+    font-size: 28px;
+  }
+  #slip p {
+    font-size: 16px;
+    line-height: 1.36;
+    margin-top: 6px;
+  }
+  #slip .where {
+    margin-bottom: 3px;
+  }
+  #slip .act {
+    margin-top: 9px;
+  }
+  #steps {
+    margin-top: 4px;
+  }
+}
+
+#month,
+#sheet {
+  --paper: linear-gradient(#fff, #f4efe2 45%, #e9e2d1);
+}
+#month #sea {
+  position: fixed;
+}
+#month #flat {
+  display: none;
+}
+#month header {
+  z-index: 6;
+  pointer-events: none;
+}
+#month header button {
+  pointer-events: auto;
+}
+#month header.dived :is(h1, button),
+#labels .lab {
+  background: var(--under);
+  box-shadow: 0 0 8px 4px var(--under);
+  border-radius: 4px;
+}
+#labels .lab {
+  left: 0;
+  top: 0;
+}
+#labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+#harbour {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+}
+#harbour.over {
+  cursor: pointer;
+}
+#sky {
+  position: absolute;
+  z-index: 4;
+  right: calc(var(--m) + 203px);
+  display: block;
+}
+#month .act {
+  transition: opacity 0.4s;
+}
+#words .act {
+  gap: 6px 26px;
+  margin-top: 18px;
+}
+#words .more {
+  margin-top: 8px;
+}
+#month .tape::before,
+#sheet .tape::before {
+  clip-path: none;
+}
+#month .txt {
+  padding: 8px 0;
+}
+#sheet label {
+  display: block;
+  margin-top: 10px;
+}
+#sheet select {
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  background: none;
+  border: none;
+  border-bottom: 2px solid;
+  max-width: 100%;
+}
+#sheet pre {
+  white-space: pre-wrap;
+  tab-size: 8;
+  font-size: 14px;
+}
+#sheet .tape {
+  color: white;
+}
+#sheet .tape::before {
+  background: var(--them);
+}
+#sheet .tape:disabled {
+  opacity: 0.55;
+  cursor: auto;
+}
+#sheet .act {
+  gap: 6px 20px;
+}
+#slip .torn {
+  overflow: auto;
+  max-height: calc(100dvh - 90px);
+}
+#slip {
+  user-select: text;
+}
+#slip:not(.held) {
+  transition-delay: 0s;
+}
+#steps {
+  gap: 10px;
+  text-align: center;
+}
+#steps button {
+  line-height: 1.25;
+}
+#list td:first-child {
+  white-space: normal;
+}
+#list td:last-child {
+  min-width: 128px;
+}
+#list .lnk {
+  display: block;
+  margin-bottom: 6px;
+  text-align: left;
+}
+#list td span {
+  display: block;
+}
+#list #left {
+  scroll-margin-top: 20px;
+}
+#month.flat {
+  color: #fff;
+}
+.flat :is(#labels, #stops, #slip, #limit, #readList, #go, #skip, #sea) {
+  display: none;
+}
+.flat #harbour {
+  user-select: text;
+  padding: 130px var(--m) 0;
+}
+.flat #words,
+.flat #summary {
+  position: static;
+  width: auto;
+  max-width: 850px;
+}
+.flat #words h2 {
+  white-space: normal;
+}
+.flat #list {
+  padding-top: 42px;
+}
+@media (max-width: 1150px) {
+  #sky {
+    right: var(--m);
+    top: 62px;
+    left: var(--m);
+  }
+  #sky .dk {
+    display: none;
+  }
+  #list table,
+  #list tbody,
+  #list tr,
+  #list td {
+    display: block;
+    width: auto !important;
+  }
+  #list thead {
+    position: absolute;
+    display: block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #list tr {
+    padding: 13px 0;
+  }
+  #list td {
+    padding: 1px 0;
+    white-space: normal !important;
+  }
+  #list td[data-h]::before {
+    content: attr(data-h) " ";
+  }
+  #list .lnk {
+    display: inline-block;
+    margin: 6px 15px 0 0;
+  }
+  #list td span {
+    display: inline;
+    margin-left: 8px;
+  }
+}
+@media (max-width: 759px) {
+  #month nav {
+    width: auto;
+    gap: 16px;
+  }
+  #sky {
+    top: 55px;
+    font-size: 15px;
+  }
+  #words .act {
+    margin-top: 12px;
+    gap: 0 18px;
+  }
+  #words .more {
+    margin-top: 2px;
+  }
+  #month .txt {
+    font-size: 15.5px;
+    padding: 9px 0;
+  }
+  #month .tape {
+    font-size: 18px;
+    padding: 12px 22px;
+  }
+  #slip {
+    left: 10px;
+    right: 10px;
+    max-width: 480px;
+    margin: auto;
+  }
+  #sheet .torn {
+    padding: 20px 23px;
+  }
+  #sheet h2 {
+    font-size: 28px;
+  }
+  #sheet {
+    font-size: 16px;
+  }
+  #list {
+    padding-top: 46px;
+  }
+  .flat #harbour {
+    padding-top: 140px;
+  }
+}
+@media (max-width: 370px) {
+  #month nav {
+    gap: 10px;
+  }
+  #month .txt,
+  .step {
+    font-size: 14px;
+  }
+  #month .tape {
+    font-size: 16px;
+    padding: 12px 17px;
+  }
+  #slip .act,
+  #words .act {
+    gap: 2px 12px;
+  }
+  #slip .torn {
+    padding: 14px 19px;
+  }
+}
+@media (min-width: 1151px) {
+  #list td:first-child {
+    min-width: 135px;
+  }
+  #list td:nth-child(2),
+  #list td:nth-child(3) {
+    white-space: normal;
+    min-width: 150px;
+  }
+}
+@media (max-width: 370px) {
+  #sheet .torn {
+    padding: 16px 21px;
+  }
+  #sheet h2 {
+    font-size: 24px;
+  }
+  #sheet textarea {
+    height: 16vh;
+  }
+  #sheet .act {
+    gap: 2px 14px;
+    margin-top: 8px;
+  }
+  #sheet .txt {
+    padding: 6px 0;
+  }
+  #sheet p {
+    font-size: 15px;
+  }
+}

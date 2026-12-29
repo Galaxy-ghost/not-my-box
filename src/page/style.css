@@ -621,3 +621,38 @@ blockquote footer {
   box-shadow: 0 0 10px 5px var(--glow);
   border-radius: 6px;
 }
+#entry,
+#back {
+  font-size: clamp(16px, 1.53vw, 22px);
+  letter-spacing: -0.012em;
+  line-height: 1.36;
+  font-weight: 440;
+}
+.lnk {
+  all: unset;
+  cursor: pointer;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.lnk:hover {
+  text-decoration-thickness: 4px;
+}
+#say #back {
+  font-weight: 650;
+}
+.short {
+  display: none;
+}
+@media (max-width: 759px) {
+  .short {
+    display: inline;
+  }
+  #say #entry {
+    margin-top: 5px;
+  }
+}
+#sources blockquote p {
+  margin: 0 0 6px;
+}

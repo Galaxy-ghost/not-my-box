@@ -18,13 +18,15 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="/box.svg">
   <link rel="stylesheet" href="/src/page/style.css">
+  <link rel="stylesheet" href="/src/month/style.css">
   <script type="module" src="/src/main.ts"></script>
 </head>
 <body>
+<div id="single">
 <header>
   <h1>Not My Box</h1>
   <nav aria-label="Examples">
-    <button type="button" data-example="copper">30 lb box</button><button type="button" data-example="long">8 ft box</button><button type="button" data-example="right">Carrier is right</button><button type="button" data-example="fifty">$50 fee</button><button type="button" data-example="mine" id="mine">Type mine</button>
+    <button type="button" data-example="copper">30 lb<span class="dk"> box</span></button><button type="button" data-example="long">8 ft<span class="dk"> box</span></button><button type="button" data-example="right"><span class="dk">Carrier is right</span><span class="short">Right</span></button><button type="button" data-example="fifty">$50 fee</button><button type="button" id="whole">A whole month</button><button type="button" data-example="mine" id="mine">Type mine</button>
   </nav>
 </header>
 <main>
@@ -35,6 +37,8 @@
         <span class="nb"><input id="length" aria-label="Your length, inches" inputmode="decimal"> × <input id="width" aria-label="Your width, inches" inputmode="decimal"> × <input id="height" aria-label="Your height, inches" inputmode="decimal"></span><span class="dk"> inches</span>.</p>
       <p class="t"><select id="carrier" aria-label="Carrier"><option value="fedex">FedEx</option><option value="usps">USPS</option><option value="ups">UPS</option></select> says it was <span class="nb"><input id="readWeight" aria-label="Carrier weight, blank if unknown" inputmode="decimal"> <select id="readUnit" aria-label="Carrier weight unit"><option>lb</option><option>oz</option></select></span>,
         <span class="nb"><input id="readLength" aria-label="Carrier length, inches, blank if unknown" inputmode="decimal"> × <input id="readWidth" aria-label="Carrier width, inches, blank if unknown" inputmode="decimal"> × <input id="readHeight" aria-label="Carrier height, inches, blank if unknown" inputmode="decimal"></span> inches, <span class="nb">and took $<input id="fee" aria-label="Extra charge in dollars" inputmode="decimal">.</span></p>
+      <p id="entry">Have more than one? <button type="button" class="lnk" id="paste">Paste a table</button> or drop the file here.</p>
+      <button type="button" class="lnk" id="back" hidden>Back to the month</button>
     </form>
     <div id="labs" aria-hidden="true"></div>
     <div class="cap" id="own" aria-hidden="true"></div>
@@ -90,6 +94,50 @@
     </section>
   </div>
 </main>
+</div>
 <span id="msr" aria-hidden="true"></span>
+<div id="month" hidden>
+ <a id="skip" href="#list">Read the rows as a list</a>
+ <header>
+  <h1>Not My Box</h1>
+  <nav aria-label="Shipping adjustments">
+   <button id="pasteAgain" type="button">Paste again</button>
+   <button id="firstPage" type="button">One box</button>
+  </nav>
+ </header>
+ <main>
+  <section id="harbour" aria-label="Your month">
+   <div id="sky"><span id="sampleLabel"></span> <button class="lnk" id="yourTable" type="button">Paste your own table</button><span class="dk"> anywhere on this page.</span></div>
+   <div id="labels" aria-hidden="true"></div>
+   <div id="words"><div id="summary">
+    <h2 id="headline">Your month</h2>
+    <p id="sum"></p>
+    <p id="limit" hidden></p>
+    <div class="act"><button type="button" class="tape" id="all"></button><button type="button" class="txt" id="go">Go through them</button><button type="button" class="txt" id="csv">Save as CSV</button></div>
+    <div class="act more"><button type="button" class="txt" id="readList">Read the list</button><button type="button" class="txt" id="refusals"></button></div>
+   </div></div>
+   <fieldset id="stops" aria-label="Boxes to contest, most money first. Arrow keys move between them."></fieldset>
+   <section id="slip" aria-labelledby="ruling" inert><div class="torn">
+    <p class="where" id="location"></p>
+    <h3><span id="ruling">This box</span><b id="price"></b></h3>
+    <p id="numbers"></p><p id="reason"></p>
+    <div class="act"><button class="tape" id="copyOne" type="button"></button><button class="txt" id="openBox" type="button">Open this box</button></div>
+    <div id="steps"><button class="step" id="prev" type="button"></button><button class="step" id="up" type="button">Back to the month</button><button class="step" id="nextBox" type="button"></button></div>
+   </div></section>
+  </section>
+  <section id="list" tabindex="-1" aria-labelledby="listHead"></section>
+ </main>
+ <div class="sr" role="status" id="told"></div>
+</div>
+<dialog id="sheet" aria-labelledby="sheetHead"><div class="torn">
+ <h2 id="sheetHead">Paste the rows here.</h2>
+ <p>Include the header row. You can also drop a CSV or TSV file here.</p>
+ <label>I bought the labels from <select id="labelSource"></select></label>
+ <label>For rows without a carrier, use <select id="defaultCarrier"></select></label>
+ <textarea id="pasted" spellcheck="false" autocomplete="off" aria-label="Rows from your sheet"></textarea>
+ <p id="columns" role="status"></p>
+ <pre id="exampleTable" hidden></pre>
+ <div class="act"><button type="button" class="tape" id="land">Check the rows</button><button type="button" class="txt" id="choose">Choose a file</button><input id="file" type="file" accept=".csv,.tsv,.txt" hidden><button type="button" class="txt" id="sheetClose">Close</button></div>
+</div></dialog>
 </body>
 </html>

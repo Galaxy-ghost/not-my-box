@@ -77,3 +77,14 @@ test("copy takes the reading up through the layers and lets it sink back", () =>
   for (let frame = 0; frame < 360; frame++) motion.step(1 / 60);
   assert.ok(Math.abs(motion.pose.bottom - start) < 0.1);
 });
+
+test("the copy rebound clears the phone form even at its peak", () => {
+  const motion = new Motion(scene(cases.copper, rule(cases.copper), phone));
+  motion.knockBack();
+  for (let frame = 0; frame < 120; frame++) {
+    motion.step(1 / 60);
+    const [, read] = boxes(motion);
+    const roof = read.center[1] - read.height - (read.center[2] + read.depth) * projection;
+    assert.ok(roof >= phone.formBottom);
+  }
+});

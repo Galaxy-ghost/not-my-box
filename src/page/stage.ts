@@ -113,9 +113,10 @@ export function follow(motion: Motion) {
   }
   const grab = element("grab").style;
   const width = Math.max(read.width, outline.width) * 2 + 16;
-  const height = Math.max(52, pose.bottom - tops[1]! + 10);
+  const bottom = read.center[1] + read.height;
+  const height = Math.max(52, bottom - tops[1]! + 10);
   grab.left = `${pose.readX - width / 2}px`;
-  grab.top = `${pose.bottom - height + 8}px`;
+  grab.top = `${bottom - height + 8}px`;
   grab.width = `${width}px`;
   grab.height = `${height}px`;
 }

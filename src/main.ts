@@ -82,21 +82,11 @@ function incomplete(charge: Charge | null) {
   const malformed = [data.weight, ...data.size, data.readWeight, ...data.readSize, data.fee].some(
     (value) => value && !numberValue(value),
   );
-  const prompt = malformed
-    ? "Check the numbers."
-    : charge
-      ? "What did they read?"
-      : someSides
-        ? "Check the measurements."
-        : "What did you ship?";
-  const hint = malformed
-    ? "Use a positive number in each field you fill in."
-    : charge
-      ? "Add the carrier’s weight, size or extra charge."
-      : someSides
-        ? "Enter all three carrier measurements or leave all three blank."
-        : "Enter the weight and all three outside measurements in inches.";
-  showWords(prompt, hint, null);
+  if (malformed) showWords("Check the numbers.", "Use a positive number in each field you fill in.", null);
+  else if (charge) showWords("What did they read?", "Add the carrier’s weight, size or extra charge.", null);
+  else if (someSides)
+    showWords("Check the measurements.", "Enter all three carrier measurements or leave all three blank.", null);
+  else showWords("What did you ship?", "Enter the weight and all three outside measurements in inches.", null);
   element("description").textContent = "";
   motion = null;
   hero.style.height = "";
@@ -246,7 +236,19 @@ const observer = new IntersectionObserver((entries) => {
 });
 observer.observe(hero);
 document.addEventListener("visibilitychange", schedule);
-window.addEventListener("resize", () => update("resize"));
+window.addEventListener("resize", () => {
+  const view = motion?.target.view;
+  if (view?.width === document.documentElement.clientWidth && view.height === innerHeight) {
+    draw();
+    return;
+  }
+  const opening = motion && motion.clock === 0 && !reduced.matches;
+  update("resize");
+  if (opening) {
+    motion?.open();
+    draw();
+  }
+});
 reduced.addEventListener("change", () => update("resize"));
 const name = location.hash.slice(1);
 load(Object.hasOwn(examples(today()), name) || name === "mine" ? name : "copper");

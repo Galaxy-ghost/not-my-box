@@ -1,5 +1,5 @@
 import type { Sides } from "../engine/types.ts";
-import { clamp, density, layers, rest, type Scene, turnedAngle } from "./scene.ts";
+import { clamp, density, layers, projection, rest, type Scene, turnedAngle } from "./scene.ts";
 
 export const samples = 256;
 const damping = [0, 0.988, 0.9, 0.95, 0.95, 0.968, 0.968, 0.94, 0.968, 0.94];
@@ -264,7 +264,7 @@ function place(size: Sides, scale: number, matrix: number[], x: number, bottom: 
   };
 }
 
-export function boxes({ pose, clock }: Motion) {
+export function boxes({ pose, clock, target }: Motion) {
   const { scale, yours, theirs, ownX, readX, bottom, shell } = pose;
   const own = place(yours, scale, rotation(-0.24, 0, Math.sin(clock * 0.9) * 0.012), ownX, pose.ownBottom);
   const matrix = rotation(pose.yaw, pose.turn, pose.tilt + Math.sin(clock * 0.8 + 1) * 0.01);
@@ -274,6 +274,16 @@ export function boxes({ pose, clock }: Motion) {
     read.center[1] -= 1.5;
     const near = Math.max(read.center[2], outline.center[2]);
     read.center[2] = outline.center[2] = near;
+  }
+  // Compress just the overshoot on a narrow screen. The wave still receives the full impulse.
+  if (!target.wide) {
+    const roof = read.center[1] - read.height - (read.center[2] + read.depth) * projection;
+    const distance = roof - target.view.formBottom - 4;
+    if (distance < 20) {
+      const shift = 20 * Math.exp(distance / 20 - 1) - distance;
+      read.center[1] += shift;
+      outline.center[1] += shift;
+    }
   }
   return [own, read, outline] as const;
 }

@@ -49,11 +49,13 @@ interface FindingBase {
 export type LimitKind = "weight" | "length" | "length-plus-girth";
 export type SlipKind = "ounces-as-pounds" | "centimetres-as-inches" | "lost-decimal";
 
+export type RateCondition = "daily" | "air" | null;
+
 interface DimensionalWeight {
   readonly pounds: number;
   readonly cubicInches: number;
   readonly divisor: number;
-  readonly condition: "daily" | "air" | null;
+  readonly condition: RateCondition;
 }
 
 export type Finding = FindingBase &
@@ -68,11 +70,17 @@ export type Finding = FindingBase &
       }
     | { readonly id: "no-route"; readonly billedOz: number; readonly ceilingOz: number }
     | { readonly id: "minimum-weight"; readonly pounds: number; readonly trigger: "yours" | "theirs" | "unknown" }
-    | ({ readonly id: "size-is-weight" | "dimensional" } & DimensionalWeight)
+    | ({ readonly id: "size-is-weight" } & DimensionalWeight)
+    | ({ readonly id: "dimensional" } & DimensionalWeight)
     | { readonly id: "rounding"; readonly fromOz: number; readonly toOz: number }
     | { readonly id: "outer-size"; readonly rounded: Sides; readonly read: Sides }
     | { readonly id: "flat-fee"; readonly fee: string; readonly cents: number }
-    | { readonly id: "possible-size"; readonly sides: Sides; readonly pounds: number }
+    | {
+        readonly id: "possible-size";
+        readonly sides: Sides;
+        readonly pounds: number;
+        readonly condition: RateCondition;
+      }
     | { readonly id: "slip"; readonly kind: SlipKind; readonly read: number; readonly meant: number }
   );
 

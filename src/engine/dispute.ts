@@ -60,9 +60,9 @@ function reason(f: Finding, charge: Charge) {
         return `The recorded diagonal is only ${Number(f.theirs.toFixed(2))} in. My longest side was ${f.yours} in.`;
       return `The recorded volume is ${Number(f.theirs.toFixed(2))} cubic inches. My parcel took up ${Number(f.yours.toFixed(2))} cubic inches.`;
     case "density":
-      return `A solid block of ${f.material.name} the size of my whole parcel weighs ${formatWeight(roundForPeople(f.blockOz))}.`;
+      return `A solid block of ${f.material.name} the size of my whole parcel weighs about ${formatWeight(roundForPeople(f.blockOz))}.`;
     case "no-route":
-      return `By your own rules my parcel can be billed at ${formatWeight(f.ceilingOz)} at most${charge.theirs.sides ? "" : ", even with an inch added to every side"}.`;
+      return `Under your rules, the most you can bill for my parcel is ${formatWeight(f.ceilingOz)}${charge.theirs.sides ? "" : ", even with an inch added to every side"}.`;
     default:
       return "";
   }
@@ -100,7 +100,7 @@ export function disputeText(charge: Charge, ruling: Ruling): string | null {
     details.push(`That is the exact amount of your ${feeName(fee.fee)}.`);
     // The seller has to state what was inside. Nothing typed into the page can vouch for it.
     if (fee.fee === "hazmat_noncompliance")
-      details.push("The box held [what was inside]. Markings on the box: [none, or an old label you missed].");
+      details.push('The box held [what was inside]. The markings were [describe any markings or write "none"].');
     request = "Is that the fee you applied, and what triggered it? Please send the scan image.";
   }
   if (ruling.verdict === "dispute") {

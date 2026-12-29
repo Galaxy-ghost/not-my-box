@@ -21,26 +21,25 @@ function count(value: number) {
   return Math.round(value).toLocaleString("en-US");
 }
 
-function objection(finding: Finding, charge: Charge, leads: boolean): string {
+function objection(finding: Finding, charge: Charge, showBilled: boolean): string {
   const carrier = carrierNames[charge.carrier];
   switch (finding.id) {
     case "over-limit": {
       if (finding.kind === "weight")
         return `${carrier} read ${formatWeight(finding.read)}. The limit is ${formatWeight(finding.limit)}.`;
       if (finding.kind === "length") return `${fixed(finding.read, 2)} in is past the ${finding.limit} in limit.`;
-      const [length, width, height] = charge.theirs.sides!;
       const [a, b, c] = charge.yours.sides;
-      return `That reading is ${fixed(length, 2)} in long plus ${fixed(2 * (width + height), 2)} around: ${fixed(finding.read, 2)} in all. The limit is ${finding.limit}. Yours comes to ${fixed(a + 2 * (b + c), 2)}.`;
+      return `The length plus girth they recorded is ${fixed(finding.read, 2)} in. The limit is ${finding.limit} in. Yours comes to ${fixed(a + 2 * (b + c), 2)} in.`;
     }
     case "cannot-contain":
       return finding.by === "diagonal"
         ? `Your box is ${fixed(finding.yours, 2)} in long. Nothing that long fits in the box they measured, even corner to corner.`
         : `The box they measured holds ${count(finding.theirs)} cubic inches. Yours takes up ${count(finding.yours)}.`;
     case "density":
-      return `Made of solid ${finding.material.name}, your whole box would weigh ${formatWeight(roundForPeople(finding.blockOz))}. ${carrier} says ${formatWeight(charge.theirs.oz!)}.`;
+      return `A solid block of ${finding.material.name} the size of your parcel would weigh about ${formatWeight(roundForPeople(finding.blockOz))}. ${carrier} says ${formatWeight(charge.theirs.oz!)}.`;
     case "no-route": {
-      const ceiling = `By ${carrier}'s own rules a parcel like yours can be billed at ${formatWeight(finding.ceilingOz)} at most${charge.theirs.sides ? "" : ", even with an inch added to every side"}.`;
-      return leads ? `${ceiling} They billed ${formatWeight(finding.billedOz)}.` : ceiling;
+      const ceiling = `Under ${carrier} rules, the most they can bill for your parcel is ${formatWeight(finding.ceilingOz)}${charge.theirs.sides ? "" : ", even with an inch added to every side"}.`;
+      return showBilled ? `${ceiling} They billed ${formatWeight(finding.billedOz)}.` : ceiling;
     }
     default:
       return "";
@@ -52,7 +51,13 @@ function explanation(finding: Finding, charge: Charge): string {
   switch (finding.id) {
     case "possible-size": {
       const article = /^(8|11|18|8[0-9])$/.test(String(finding.sides[0])) ? "an" : "a";
-      return `${pounds(finding.pounds)} is what ${article} ${size(finding.sides)} box costs, an inch more on each side. Ask which size they read.`;
+      const parcel = `${article} ${size(finding.sides)} ${charge.yours.shape}`;
+      const weight = pounds(finding.pounds);
+      if (finding.condition === "air")
+        return `UPS could bill ${parcel} at ${weight} if it went by air. Ask which size and service they used.`;
+      if (finding.condition === "daily")
+        return `${weight} matches ${parcel} at UPS daily rates. The divisor your account uses may differ. Ask which size they read.`;
+      return `${weight} is what ${parcel} costs, an inch more on each side. Ask which size they read.`;
     }
     case "rounding":
       return `${formatWeight(Math.round(finding.toOz))} is the right step for ${formatWeight(finding.fromOz)}.`;
@@ -113,7 +118,8 @@ function why(charge: Charge, { verdict, findings, fair }: Ruling, reasons: Findi
   switch (verdict) {
     case "dispute": {
       const objections = findings.filter((f) => f.side === "yours" && f.strength !== "hint" && part(f) !== fair);
-      const said = objections.map((f, i) => objection(f, charge, i === 0));
+      const billedShown = objections.some((f) => f.id === "density" || (f.id === "over-limit" && f.kind === "weight"));
+      const said = objections.map((f) => objection(f, charge, !billedShown));
       if (fair === "size" && charge.theirs.sides) said.push("The size they read is fair. Contest only the weight.");
       if (fair === "weight" && charge.theirs.oz !== null)
         said.push("The weight they read is fair. Contest only the size.");

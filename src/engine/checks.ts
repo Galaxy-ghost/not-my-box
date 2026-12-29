@@ -1,6 +1,6 @@
 import { materials } from "./materials.ts";
 import { feeKey, fees, type RulePath, ruleSet, trace } from "./rules.ts";
-import type { Charge, Finding, FindingId, LimitKind, Sides, Skipped, SlipKind } from "./types.ts";
+import type { Charge, Finding, FindingId, LimitKind, RateCondition, Sides, Skipped, SlipKind } from "./types.ts";
 import { cmPerInch, gramsPerOunce, ouncesPerPound as lb } from "./units.ts";
 
 export function sorted(sides: Sides): Sides {
@@ -130,7 +130,7 @@ function dimWeight(charge: Charge, sides: Sides, read: Read) {
   let cubicInches = volume(rounded(sides));
   let divisor: number | null;
   let cap = Infinity;
-  let condition: "daily" | "air" | null = null;
+  let condition: RateCondition = null;
   if (set === "ups" || set === "fedex") {
     const rounding = read(`${set}.dimensional_weight.dimension_rounding`);
     const pirateShip = set === "ups" && charge.source === "pirateship";
@@ -276,7 +276,15 @@ function billingCeiling(charge: Charge, read: Read): Finding | null {
     ceilingOz = Math.max(ceilingOz, minimum * lb);
   }
   if (billedOz === ceilingOz && !charge.theirs.sides)
-    return { id: "possible-size", side: "note", strength: "strong", rules: [], sides, pounds: billedOz / lb };
+    return {
+      id: "possible-size",
+      side: "note",
+      strength: "strong",
+      rules: [],
+      sides,
+      pounds: billedOz / lb,
+      condition: dim?.pounds === billedOz / lb ? dim.condition : null,
+    };
   if (billedOz <= ceilingOz) return null;
   const times = billedOz / charge.yours.oz;
   const above = billedOz - ceilingOz;

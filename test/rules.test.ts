@@ -342,6 +342,7 @@ test("rounding fractional sides to whole inches is proof", () => {
 test("rounding can explain the step but cannot explain an adjustment", () => {
   for (const [carrier, service, oz] of [
     ["usps", "ground-advantage", 15.999],
+    ["usps", "ground-advantage", 16],
     ["usps", "priority", 16],
     ["fedex", null, 16],
   ] as const) {
@@ -476,4 +477,24 @@ test("missing dates use today's rules without starting a deadline", () => {
   ]);
   assert.match(skipped[0]!, /oversize.*weight/i);
   assert.match(skipped[1]!, /Priority Mail.*divisor/i);
+});
+
+test("a possible UPS size keeps the rate or air qualification when no size was read", () => {
+  const c: Charge = { ...cube, carrier: "ups", service: null, theirs: { oz: 256, sides: null } };
+  assert.match(resultFor(c).why, /divisor.*account.*differ/i);
+  const air: Charge = {
+    ...c,
+    source: "pirateship",
+    yours: { ...c.yours, sides: [10, 10, 10] },
+    theirs: { oz: 144, sides: null },
+  };
+  assert.match(resultFor(air).why, /if it went by air/);
+});
+
+test("USPS does not skip a separate length check on an oversized reading", () => {
+  for (const service of ["ground-advantage", "priority"] as const) {
+    const result = rule({ ...ground, service, theirs: { oz: null, sides: [96, 16, 15] } });
+    assert.equal(result.verdict, "dispute");
+    assert.deepEqual(result.notChecked, []);
+  }
 });

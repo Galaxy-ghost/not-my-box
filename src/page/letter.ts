@@ -2,9 +2,9 @@ import { disputeRoute, disputeText, evidenceSentence } from "../engine/dispute.t
 import data from "../engine/rules.json" with { type: "json" };
 import { ruleAt, ruleDate } from "../engine/rules.ts";
 import type { Charge, Evidence, Ruling } from "../engine/types.ts";
-import { formatWeight } from "../engine/units.ts";
 import { bands, ink, layerName, layers } from "../sea/scene.ts";
-import { routeWords, skippedRules, writtenDate } from "../words/route.ts";
+import { routeWords, scopeWords, skippedRules, writtenDate } from "../words/route.ts";
+import { nextTimeWords } from "../words/verdict.ts";
 
 export const element = (id: string) => document.getElementById(id)!;
 export const field = (id: string) => document.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)!;
@@ -173,14 +173,9 @@ export function letter(charge: Charge, ruling: Ruling, fresh: boolean) {
   element("sendTitle").textContent = text ? "What to send" : "What to enter next time";
   element("draft").hidden = !text;
   element("next").hidden = !!text;
-  if (text) {
-    writeDraft(text, charge, fresh);
-  } else {
-    const size = ruling.findings.find((finding) => finding.id === "outer-size")?.read ?? charge.yours.sides;
-    const weight = charge.theirs.oz;
-    element("next").textContent =
-      `Measure the sealed parcel on the outside. Round each side up to a whole inch. For these measurements, enter ${size.map(Math.ceil).join(" × ")} inches.${weight ? ` The billed weight is ${formatWeight(weight)}.` : ""}`;
-  }
+  if (text) writeDraft(text, charge, fresh);
+  else element("next").textContent = nextTimeWords(charge, ruling);
+  element("scope").textContent = scopeWords(charge.carrier);
   element("serviceChoice").hidden = charge.carrier !== "usps";
   destination(charge);
   sources(charge, ruling);

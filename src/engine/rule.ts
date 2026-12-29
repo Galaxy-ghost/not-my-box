@@ -20,20 +20,16 @@ export function part(finding: Finding) {
 function decide({ yours, theirs }: Charge, findings: Finding[]): Pick<Ruling, "verdict" | "fair"> {
   const weightChanged = theirs.oz !== null && yours.oz !== theirs.oz;
   const sizeChanged = theirs.sides?.some((side, i) => side !== yours.sides[i]) ?? false;
-  const sizeExplained = findings.some((f) => f.id === "outer-size");
+  const sizeExplained = theirs.sides !== null && (!sizeChanged || findings.some((f) => f.id === "outer-size"));
   const weightProof = findings.some((f) => f.side === "theirs" && f.strength === "proof" && part(f) === "weight");
   const weightExplained = weightProof || (sizeExplained && findings.some((f) => f.id === "size-is-weight"));
-  const disputed = findings.some(
-    (f) => f.side === "yours" && f.strength !== "hint" && (part(f) === "size" || (weightChanged && !weightProof)),
-  );
-  if (disputed) {
-    const fair = weightProof
-      ? "weight"
-      : sizeExplained && !findings.some((f) => f.side === "yours" && part(f) === "size")
-        ? "size"
-        : null;
-    return { verdict: "dispute", fair };
+  const objections = findings.filter((f) => f.side === "yours" && f.strength !== "hint");
+  const sizeDisputed = objections.some((f) => part(f) === "size");
+  const weightDisputed = weightChanged && !weightProof && objections.some((f) => part(f) === "weight");
+  if (sizeDisputed) {
+    return { verdict: "dispute", fair: weightProof || theirs.oz === yours.oz ? "weight" : null };
   }
+  if (weightDisputed) return { verdict: "dispute", fair: sizeExplained ? "size" : null };
   const explained =
     (weightChanged || sizeChanged) && (!weightChanged || weightExplained) && (!sizeChanged || sizeExplained);
   const verdict: Verdict = explained ? "pay" : findings.some((f) => f.id === "flat-fee") ? "different-question" : "ask";

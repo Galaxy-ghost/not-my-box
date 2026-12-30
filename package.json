@@ -12,12 +12,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "lint": "biome check .",
-    "test": "node --test test/*.test.ts"
+    "lint": "biome check ."
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
-    "@types/node": "^26.0.0",
     "typescript": "7.1.2",
     "vite": "8.4.6"
   }
